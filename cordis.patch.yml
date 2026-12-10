@@ -1,4 +1,4 @@
 - insert:
     - id: trainer-factory
-      name: '@local/dsh-trainer-factory'
+      name: 'dsh-trainer-factory'
       config: {}

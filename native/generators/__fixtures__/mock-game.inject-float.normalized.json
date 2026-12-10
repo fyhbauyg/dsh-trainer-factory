@@ -1,0 +1,68 @@
+{
+  "specVersion": "1.0",
+  "trainerName": "MockGame Inject Float Trainer",
+  "processName": "MockGame.exe",
+  "settings": {
+    "autoAttach": true,
+    "topmost": true,
+    "lockPollMs": 200
+  },
+  "groups": [
+    {
+      "id": "combat",
+      "label": "战斗"
+    }
+  ],
+  "features": [
+    {
+      "id": "own-health-float",
+      "name": "我方生命值（浮点比较注入）",
+      "group": "combat",
+      "source": {
+        "type": "pointer",
+        "pointer": [
+          0
+        ],
+        "base": "MockGame.exe+0x28D70"
+      },
+      "valueType": "float",
+      "value": 100.0,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": "F7",
+      "hotkeyKeys": [
+        118
+      ],
+      "description": "浮点条件分支：只在我方单位（health 字段 == 100.0）时把待写入值替换为 100.0",
+      "inject": {
+        "anchor": {
+          "type": "aob",
+          "resolved": null,
+          "resolvedAt": "runtime",
+          "aob": "F3 0F 11 41 ?? C3",
+          "aobOffset": 0
+        },
+        "patchLen": 5,
+        "originalBytes": "F3 0F 11 41 00",
+        "condition": {
+          "kind": "field-compare",
+          "baseRegister": "rcx",
+          "fieldOffset": 0,
+          "fieldType": "float",
+          "op": "ge",
+          "value": 100.0
+        },
+        "action": {
+          "kind": "heal",
+          "valueType": "float",
+          "value": 100.0
+        },
+        "preserveOriginal": "strict",
+        "autoEnable": false,
+        "note": "浮点条件用 comiss；比较寄存器为易失 xmm1，桩内 movups 保存/恢复"
+      }
+    }
+  ],
+  "description": "code-inject 浮点条件样例（SCAN-REVIEW TF-44-01 回归）：condition.fieldType=float，桩必须用易失 xmm1 并在桩内保存/恢复，不得触碰非易失 xmm 寄存器（xmm6-15）",
+  "sourceFile": "mock-game.inject-float.json"
+}

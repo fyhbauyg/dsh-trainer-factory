@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Trainer factory",
+    "description": "Generate Cheat Engine trainer artifacts from a Trainer Spec JSON: a .ct table, a CE Lua script, and a standalone EXE, with a read-only sidebar panel that lists the workspace specs, artifacts, and last self-check. Specs must be strict JSON; the self-check clears trainer-factory/build before regenerating; EXE output needs Windows with the .NET Framework compiler.",
+    "detail": "docs/DETAIL.md"
+  }
+}

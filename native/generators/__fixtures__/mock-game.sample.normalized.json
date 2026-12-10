@@ -1,0 +1,127 @@
+{
+  "specVersion": "1.0",
+  "trainerName": "MockGame Trainer",
+  "processName": "MockGame.exe",
+  "settings": {
+    "autoAttach": true,
+    "topmost": true,
+    "lockPollMs": 200
+  },
+  "groups": [
+    {
+      "id": "combat",
+      "label": "战斗"
+    },
+    {
+      "id": "misc",
+      "label": "杂项"
+    }
+  ],
+  "features": [
+    {
+      "id": "unlimited-health",
+      "name": "无限生命",
+      "group": "combat",
+      "source": {
+        "type": "aob",
+        "aob": "8B 0D ?? ?? ?? ?? 89 4F 10 48 8D 15",
+        "aobOffset": 0,
+        "aobResult": "rip-relative",
+        "ilen": 6
+      },
+      "valueType": "4bytes",
+      "value": 9999,
+      "hotkeyAction": "toggle",
+      "lock": true,
+      "hotkey": "F1",
+      "hotkeyKeys": [
+        112
+      ],
+      "description": "生命值锁定为 9999（mock gHealth，rip-relative 解析）"
+    },
+    {
+      "id": "unlimited-stamina",
+      "name": "无限耐力",
+      "group": "combat",
+      "source": {
+        "type": "pointer",
+        "pointer": [
+          16,
+          8,
+          32
+        ],
+        "base": "MockGame.exe+0x27010"
+      },
+      "valueType": "float",
+      "value": 100.0,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": "F2",
+      "hotkeyKeys": [
+        113
+      ]
+    },
+    {
+      "id": "max-gold",
+      "name": "金币最大",
+      "group": "misc",
+      "source": {
+        "type": "aob",
+        "aob": "48 8B 83 ?? ?? ?? ?? 83 38 64 7E 05",
+        "aobOffset": 12,
+        "aobResult": "address"
+      },
+      "valueType": "8bytes",
+      "value": 999999,
+      "hotkeyAction": "toggle",
+      "lock": true,
+      "hotkey": "Ctrl+H",
+      "hotkeyKeys": [
+        17,
+        72
+      ],
+      "description": "命中 +12 落在 GoldHolder.gold 数据字节（不破坏特征码）"
+    },
+    {
+      "id": "one-hit-kill",
+      "name": "一击必杀开关",
+      "group": "misc",
+      "source": {
+        "type": "absolute",
+        "address": "MockGame.exe+0x27CC8"
+      },
+      "valueType": "byte",
+      "value": 1,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": "F3",
+      "hotkeyKeys": [
+        114
+      ]
+    },
+    {
+      "id": "move-speed",
+      "name": "移动速度",
+      "group": "misc",
+      "source": {
+        "type": "pointer",
+        "aob": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 05 F3 0F 10 40",
+        "aobOffset": 0,
+        "aobResult": "rip-relative",
+        "ilen": 7,
+        "pointer": [
+          0,
+          24
+        ]
+      },
+      "valueType": "float",
+      "value": 2.5,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": null,
+      "hotkeyKeys": null
+    }
+  ],
+  "description": "训练器工厂自检用 mock 游戏样例（RVA 与 AOB 布局对齐 mock --print-rvas 实测）",
+  "sourceFile": "mock-game.sample.json"
+}

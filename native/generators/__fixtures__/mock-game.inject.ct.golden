@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CheatTable CheatEngineTableVersion="45">
+  <CheatEntries>
+    <CheatEntry>
+      <ID>1</ID>
+      <Description>"战斗"</Description>
+      <Options moHideChildren="1" />
+      <GroupHeader>1</GroupHeader>
+      <CheatEntries>
+        <CheatEntry>
+          <ID>2</ID>
+          <Description>"我方生命值"</Description>
+          <VariableType>Float</VariableType>
+          <Address>MockGame.exe+0x28D70</Address>
+          <Offsets>
+            <Offset>0</Offset>
+          </Offsets>
+        </CheatEntry>
+        <CheatEntry>
+          <ID>3</ID>
+          <Description>"[INJ] 只保护我方（条件注入）"</Description>
+          <VariableType>Auto Assembler Script</VariableType>
+          <AssemblerScript>// [TF-INJECT] 只保护我方（条件注入）  id=win-without-freeze
+// 只在 [rcx+8]==0（我方）时把待写入值替换为 100.0；敌方原样执行
+[ENABLE]
+aobscanmodule(TF_CI_win_without_freeze_base, MockGame.exe, F3 0F 11 41 ?? C3)
+assert(TF_CI_win_without_freeze_base, F3 0F 11 41 00)
+alloc(TF_CI_win_without_freeze_mem, 0x400)
+label(TF_CI_win_without_freeze_origin)
+label(TF_CI_win_without_freeze_ret)
+label(TF_CI_win_without_freeze_merge)
+// ---- 命中处：跳到桩（patchLen=5，0 个 nop 补齐）----
+TF_CI_win_without_freeze_base:
+  jmp TF_CI_win_without_freeze_mem
+// ---- 桩：条件判定 + action 覆盖 + 原指令逐字节重放 ----
+TF_CI_win_without_freeze_mem:
+  pushfq
+  cmp dword ptr [rcx+8], 0
+  jne TF_CI_win_without_freeze_merge      // 条件不满足 -&gt; 原样执行
+  movss xmm0, dword ptr [TF_CI_win_without_freeze_val]
+TF_CI_win_without_freeze_merge:
+  popfq
+TF_CI_win_without_freeze_origin:
+  db F3 0F 11 41 00        // 原指令逐字节（== inject-report.json backupBytes）
+  jmp TF_CI_win_without_freeze_ret
+TF_CI_win_without_freeze_val:
+  dd (float)100.0
+TF_CI_win_without_freeze_ret:
+registersymbol(TF_CI_win_without_freeze_base)
+[DISABLE]
+TF_CI_win_without_freeze_base:
+  db F3 0F 11 41 00        // 逐字节还原 == backupBytes
+unregistersymbol(TF_CI_win_without_freeze_base)
+dealloc(TF_CI_win_without_freeze_mem)
+</AssemblerScript>
+          <Hotkeys>
+            <Hotkey>
+              <Action>Toggle Activation</Action>
+              <Keys>
+                <Key>117</Key>
+              </Keys>
+              <Description>[INJ] 只保护我方（条件注入）</Description>
+            </Hotkey>
+          </Hotkeys>
+        </CheatEntry>
+      </CheatEntries>
+    </CheatEntry>
+  </CheatEntries>
+  <LuaScript>-- =============================================================================
+-- Trainer Factory 表级脚本 | spec: mock-game.inject.json | trainer: MockGame Inject Trainer
+-- 作用: ① 附加 MockGame.exe ② AOB 扫描并回填条目 &lt;Address&gt; ③ 写默认值 ④ lock=true 默认锁定
+-- 依据: docs/tech-notes.md §2.7/§2.8/§2.9；CE 打开本表会询问是否运行（LuaScriptAction，允许一次即可）。
+-- =============================================================================
+local TF_PROCESS = 'MockGame.exe'
+local TF_AUTO_ATTACH = true
+local TF_WAIT_MAX = 60
+local TF_ENTRIES = {
+  { id = 2, name = '我方生命值', kind = 'native', value = '100.0', lock = false },
+}
+
+-- code-inject 条目：AA 脚本承载，只做「加载后按 autoEnable 勾选」，
+-- 绝不在表级脚本里执行 autoAssemble（双重注入风险，SCAN-SPEC §4.5.1）
+local TF_INJECT = {
+  { id = 3, name = '[INJ] 只保护我方（条件注入）', auto = false },
+}
+
+local function tf_arm_inject()
+  for _, e in ipairs(TF_INJECT) do
+    if e.auto then
+      local mr = tf_get(e.id, e.name)
+      if mr ~= nil then mr.Active = true end   -- 勾选 = autoAssemble
+    end
+  end
+end
+
+-- 运行令牌：重复打开/运行本表时，旧的等待定时链自动失效
+local TF_RUN = (_TF_CT_RUN or 0) + 1
+_TF_CT_RUN = TF_RUN
+
+local function tf_get(id, name)
+  local ok, mr = pcall(function() return AddressList.getMemoryRecordByID(id) end)
+  if ok and mr ~= nil then return mr end
+  ok, mr = pcall(function() return AddressList.getMemoryRecordByDescription(name) end)
+  if ok and mr ~= nil then return mr end
+  return nil
+end
+
+-- AOB 解析：三产出物统一公式（generators/exe/README.md §AOB 解析规则）
+--   instrLen = 首个 ?? 下标 + 4；disp32 读取位置 = instr + instrLen - 4；
+--   target = instr + instrLen + sext32(disp32)；多命中取地址最小者。
+local function tf_aob(pattern, off, kind, ilen)
+  local list = AOBScan(pattern)
+  if list == nil then return nil, 'aob-not-found' end
+  local count = list.Count
+  if count == 0 then list.destroy() return nil, 'aob-not-found' end
+  local best = nil
+  for i = 0, count - 1 do
+    local v = tonumber(list.getString(i), 16)
+    if v ~= nil and (best == nil or v &lt; best) then best = v end
+  end
+  list.destroy()
+  if best == nil then return nil, 'aob-parse-failed' end
+  if count &gt; 1 then
+    print(string.format('[TF] aob 命中 %d 处，取最小地址 0x%X: %s',
+                        count, best, pattern))
+  end
+  local instr = best + off
+  if kind == 'rip-relative' or kind == 'call-target' then
+    if ilen == nil then return nil, 'missing-instr-len' end
+    local disp = signExtend(readInteger(instr + ilen - 4), 31)
+    return instr + ilen + disp
+  end
+  return instr
+end
+
+local function tf_attach()
+  local pid = getProcessIDFromProcessName(TF_PROCESS)
+  if pid == nil or pid == 0 then return false end
+  if getOpenedProcessID() ~= pid then openProcess(pid) end
+  return getOpenedProcessID() == pid
+end
+
+local function tf_apply(e, need_aob)
+  local mr = tf_get(e.id, e.name)
+  if mr == nil then return 'record-not-found' end
+  if need_aob then
+    local addr, aerr = tf_aob(e.aob, e.off, e.result, e.ilen)
+    if addr == nil then return aerr or 'aob-not-found' end
+    mr.Address = string.format('0x%X', math.floor(addr))
+  end
+  mr.Value = e.value
+  if e.lock then mr.Active = true end
+  return nil
+end
+
+local function tf_apply_all()
+  local failed = {}
+  for _, e in ipairs(TF_ENTRIES) do
+    local ok, err = pcall(tf_apply, e, e.kind == 'aob')
+    if not ok then
+      failed[#failed + 1] = e.id .. '(' .. e.name .. '):' .. tostring(err)
+    elseif err ~= nil then
+      failed[#failed + 1] = e.id .. '(' .. e.name .. '):' .. err
+    end
+  end
+  if #failed &gt; 0 then
+    showMessage('[TF] 以下条目未就绪: ' .. table.concat(failed, ', '))
+  end
+  tf_arm_inject()
+end
+
+local function tf_wait(retries)
+  if retries &lt;= 0 then
+    showMessage('[TF] 等待进程超时: ' .. TF_PROCESS .. '（启动进程后重新打开本表）')
+    return
+  end
+  createTimer(2000, function()
+    if TF_RUN ~= _TF_CT_RUN then return end
+    if tf_attach() then
+      tf_apply_all()   -- 晚附加：补写全部条目（原生 + AOB）的默认值与锁定
+    else
+      tf_wait(retries - 1)
+    end
+  end)
+end
+
+-- main: 附加成功后统一应用全部条目（原生 + AOB）。附加前不写任何内存，
+-- 避免向错误进程写值/锁定（requirements 语义规则 4）；进程晚启动由
+-- tf_wait 等待链在附加成功后补写默认值与锁定（与 .lua 路线先附加后构建一致）。
+if tf_attach() then
+  tf_apply_all()
+else
+  if TF_AUTO_ATTACH then
+    pcall(function() getAutoAttachList().add(TF_PROCESS) end)
+  end
+  showMessage('[TF] 未找到进程 ' .. TF_PROCESS .. '，2 秒后自动重试（最多 '
+              .. TF_WAIT_MAX .. ' 次）…')
+  tf_wait(TF_WAIT_MAX)
+end
+</LuaScript>
+</CheatTable>

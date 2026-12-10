@@ -1,0 +1,103 @@
+{
+  "win-without-freeze": {
+    "symbol": "TF_CI_win_without_freeze",
+    "stubBytes": "9C 83 79 08 00 75 08 F3 0F 10 05 0B 00 00 00 9D F3 0F 11 41 00 E9 00 00 00 00 00 00 C8 42",
+    "backupBytes": "F3 0F 11 41 00",
+    "aaText": "// [TF-INJECT] 只保护我方（条件注入）  id=win-without-freeze\n// 只在 [rcx+8]==0（我方）时把待写入值替换为 100.0；敌方原样执行\n[ENABLE]\naobscanmodule(TF_CI_win_without_freeze_base, {PROCESS}, F3 0F 11 41 ?? C3)\nassert(TF_CI_win_without_freeze_base, F3 0F 11 41 00)\nalloc(TF_CI_win_without_freeze_mem, 0x400)\nlabel(TF_CI_win_without_freeze_origin)\nlabel(TF_CI_win_without_freeze_ret)\nlabel(TF_CI_win_without_freeze_merge)\n// ---- 命中处：跳到桩（patchLen=5，0 个 nop 补齐）----\nTF_CI_win_without_freeze_base:\n  jmp TF_CI_win_without_freeze_mem\n// ---- 桩：条件判定 + action 覆盖 + 原指令逐字节重放 ----\nTF_CI_win_without_freeze_mem:\n  pushfq\n  cmp dword ptr [rcx+8], 0\n  jne TF_CI_win_without_freeze_merge      // 条件不满足 -> 原样执行\n  movss xmm0, dword ptr [TF_CI_win_without_freeze_val]\nTF_CI_win_without_freeze_merge:\n  popfq\nTF_CI_win_without_freeze_origin:\n  db F3 0F 11 41 00        // 原指令逐字节（== inject-report.json backupBytes）\n  jmp TF_CI_win_without_freeze_ret\nTF_CI_win_without_freeze_val:\n  dd (float)100.0\nTF_CI_win_without_freeze_ret:\nregistersymbol(TF_CI_win_without_freeze_base)\n[DISABLE]\nTF_CI_win_without_freeze_base:\n  db F3 0F 11 41 00        // 逐字节还原 == backupBytes\nunregistersymbol(TF_CI_win_without_freeze_base)\ndealloc(TF_CI_win_without_freeze_mem)\n",
+    "report": {
+      "id": "win-without-freeze",
+      "name": "只保护我方（条件注入）",
+      "symbol": "TF_CI_win_without_freeze",
+      "anchor": {
+        "type": "aob",
+        "resolved": null,
+        "resolvedAt": "runtime",
+        "aob": "F3 0F 11 41 ?? C3",
+        "aobOffset": 0
+      },
+      "patchLen": 5,
+      "backupBytes": "F3 0F 11 41 00",
+      "stubBytes": "9C 83 79 08 00 75 08 F3 0F 10 05 0B 00 00 00 9D F3 0F 11 41 00 E9 00 00 00 00 00 00 C8 42",
+      "condition": {
+        "kind": "field-compare",
+        "baseRegister": "rcx",
+        "fieldOffset": 8,
+        "fieldType": "4bytes",
+        "op": "eq",
+        "value": 0
+      },
+      "action": {
+        "kind": "heal",
+        "valueType": "float",
+        "value": 100.0
+      },
+      "preserveOriginal": "strict",
+      "autoEnable": false,
+      "rewrites": [],
+      "assumptions": [
+        "rcx 在锚点处持有实例指针（反汇编人工确认；struct-diff 不猜寄存器）",
+        "action 会重写 xmm0（按 action.valueType 取 eax/xmm0/rax/al），锚点指令必须消费该寄存器（通常是一条 store，如 movss [reg+off], xmm0）；不消费则写入值被丢弃",
+        "条件比较只用易失 xmm1 并在桩内保存/恢复；xmm6–xmm15 不被触碰"
+      ],
+      "warnings": []
+    }
+  },
+  "_report": {
+    "scanSpecVersion": "1.0",
+    "capability": "code-inject",
+    "ok": true,
+    "process": {
+      "name": "MockGame.exe"
+    },
+    "features": [
+      {
+        "id": "win-without-freeze",
+        "name": "只保护我方（条件注入）",
+        "symbol": "TF_CI_win_without_freeze",
+        "anchor": {
+          "type": "aob",
+          "resolved": null,
+          "resolvedAt": "runtime",
+          "aob": "F3 0F 11 41 ?? C3",
+          "aobOffset": 0
+        },
+        "patchLen": 5,
+        "backupBytes": "F3 0F 11 41 00",
+        "stubBytes": "9C 83 79 08 00 75 08 F3 0F 10 05 0B 00 00 00 9D F3 0F 11 41 00 E9 00 00 00 00 00 00 C8 42",
+        "condition": {
+          "kind": "field-compare",
+          "baseRegister": "rcx",
+          "fieldOffset": 8,
+          "fieldType": "4bytes",
+          "op": "eq",
+          "value": 0
+        },
+        "action": {
+          "kind": "heal",
+          "valueType": "float",
+          "value": 100.0
+        },
+        "preserveOriginal": "strict",
+        "autoEnable": false,
+        "rewrites": [],
+        "assumptions": [
+          "rcx 在锚点处持有实例指针（反汇编人工确认；struct-diff 不猜寄存器）",
+          "action 会重写 xmm0（按 action.valueType 取 eax/xmm0/rax/al），锚点指令必须消费该寄存器（通常是一条 store，如 movss [reg+off], xmm0）；不消费则写入值被丢弃",
+          "条件比较只用易失 xmm1 并在桩内保存/恢复；xmm6–xmm15 不被触碰"
+        ],
+        "warnings": []
+      }
+    ],
+    "carriers": {
+      "ct": {
+        "mode": "aa-entry",
+        "count": 1
+      },
+      "lua": {
+        "mode": "autoAssemble",
+        "count": 1
+      }
+    },
+    "errors": []
+  }
+}

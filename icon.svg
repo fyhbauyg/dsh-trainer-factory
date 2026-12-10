@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Trainer factory">
+  <title>Trainer factory</title>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#141821"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="none" stroke="#3f6df0" stroke-width="2.5"/>
+  <path d="M14 46 L26 20 L33 34 L40 20 L50 46 Z" fill="none" stroke="#7aa2ff" stroke-width="3"
+        stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="32" cy="45" r="4" fill="#ffb020"/>
+  <path d="M32 41 V33" stroke="#ffb020" stroke-width="3" stroke-linecap="round"/>
+</svg>

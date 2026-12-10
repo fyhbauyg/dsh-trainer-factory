@@ -1,0 +1,450 @@
+-- =============================================================================
+-- Trainer Factory 生成的 CE Lua 脚本 | spec: mock-game.inject.json
+-- trainer: MockGame Inject Trainer | process: MockGame.exe | specVersion 1.0
+-- 用法: CE -> Memory View 窗口菜单 'Lua Engine' -> 粘贴执行；
+--       或拷入 <CE>\autorun\ 随 CE 启动（用户级操作，需显式确认）。
+-- 幂等: 重复执行会先清理上一轮 [TF] 前缀条目与热键再重建。
+-- =============================================================================
+
+local SPEC = {
+  specVersion = '1.0',
+  trainerName = 'MockGame Inject Trainer',
+  processName = 'MockGame.exe',
+  description = 'code-inject 样例 spec：我方单位受伤即回血（条件注入，非冻结）。source.base 的 RVA 由 mock --print-rvas 校准（mock/e2e_inject.py 生成校准副本）',
+  settings = { autoAttach = true, topmost = true, lockPollMs = 200 },
+  groups = {
+    { id = 'combat', label = '战斗' },
+  },
+  features = {
+    {
+      id = 'own-health',
+      name = '我方生命值',
+      group = 'combat',
+      source = { type = 'pointer', base = 'MockGame.exe+0x28D70', pointer = { 0 } },
+      valueType = 'float',
+      value = 100.0,
+      hotkeyAction = 'toggle',
+      lock = false,
+      description = 'gPlayers[0].health：只用于显示/校验，不是注入承载',
+    },
+    {
+      id = 'win-without-freeze',
+      name = '只保护我方（条件注入）',
+      group = 'combat',
+      source = { type = 'pointer', base = 'MockGame.exe+0x28D70', pointer = { 0 } },
+      valueType = 'float',
+      value = 100.0,
+      hotkey = { 117 },
+      hotkeyAction = 'toggle',
+      lock = false,
+      description = '在共用的 ApplyDamage 写点上按 teamId 分支：只把我方的待写入值替换为 100.0',
+      inject = {
+        name = '[INJ] 只保护我方（条件注入）',
+        autoEnable = false,
+        patchLen = 5,
+        preserveOriginal = 'strict',
+        backupBytes = 'F3 0F 11 41 00',
+        stubBytes = '9C 83 79 08 00 75 08 F3 0F 10 05 0B 00 00 00 9D F3 0F 11 41 00 E9 00 00 00 00 00 00 C8 42',
+        aa = [[// [TF-INJECT] 只保护我方（条件注入）  id=win-without-freeze
+// 只在 [rcx+8]==0（我方）时把待写入值替换为 100.0；敌方原样执行
+[ENABLE]
+aobscanmodule(TF_CI_win_without_freeze_base, MockGame.exe, F3 0F 11 41 ?? C3)
+assert(TF_CI_win_without_freeze_base, F3 0F 11 41 00)
+alloc(TF_CI_win_without_freeze_mem, 0x400)
+label(TF_CI_win_without_freeze_origin)
+label(TF_CI_win_without_freeze_ret)
+label(TF_CI_win_without_freeze_merge)
+// ---- 命中处：跳到桩（patchLen=5，0 个 nop 补齐）----
+TF_CI_win_without_freeze_base:
+  jmp TF_CI_win_without_freeze_mem
+// ---- 桩：条件判定 + action 覆盖 + 原指令逐字节重放 ----
+TF_CI_win_without_freeze_mem:
+  pushfq
+  cmp dword ptr [rcx+8], 0
+  jne TF_CI_win_without_freeze_merge      // 条件不满足 -> 原样执行
+  movss xmm0, dword ptr [TF_CI_win_without_freeze_val]
+TF_CI_win_without_freeze_merge:
+  popfq
+TF_CI_win_without_freeze_origin:
+  db F3 0F 11 41 00        // 原指令逐字节（== inject-report.json backupBytes）
+  jmp TF_CI_win_without_freeze_ret
+TF_CI_win_without_freeze_val:
+  dd (float)100.0
+TF_CI_win_without_freeze_ret:
+registersymbol(TF_CI_win_without_freeze_base)
+[DISABLE]
+TF_CI_win_without_freeze_base:
+  db F3 0F 11 41 00        // 逐字节还原 == backupBytes
+unregistersymbol(TF_CI_win_without_freeze_base)
+dealloc(TF_CI_win_without_freeze_mem)
+]],
+      },
+    },
+  },
+}
+-- =============================================================================
+-- trainer-factory CE Lua 运行时模板 (runtime.lua)
+--
+-- 拼接方式: tools/generate.py 先写入数据段 `local SPEC = { ... }`，再拼接本模板，
+--           生成单文件 .lua。本文件单独存在时全局 SPEC 为 nil，
+--           `type(SPEC) ~= 'table'` 直接 return false，无任何副作用。
+-- API 依据: docs/tech-notes.md §3（celua.txt 行号见调研报告）。
+-- 调用约定: CE 对象方法一律用点号调用（对象经 upvalue 传递，见
+--           官方源码 LuaClass.pas luaclass_addClassFunctionToTable:
+--           lua_pushvalue(L, userdata) + lua_pushcclosure(L, f, 1)；
+--           CE 自带脚本 monoscript.lua/aitools.lua 同样为点号调用）。
+-- =============================================================================
+
+local TF_PREFIX = '[TF] '
+
+local function tf_warn(msg)
+  showMessage('[TF] ' .. tostring(msg))
+end
+
+local function tf_log(msg)
+  print('[TF] ' .. tostring(msg))
+end
+
+-- ---- 进程附加 ---------------------------------------------------------------
+
+local function tf_attach(spec)
+  local pid = getProcessIDFromProcessName(spec.processName)
+  if pid == nil or pid == 0 then
+    return false
+  end
+  if getOpenedProcessID() ~= pid then
+    openProcess(pid)
+  end
+  return getOpenedProcessID() == pid
+end
+
+local function tf_enable_autoattach(spec)
+  if spec.settings == nil or spec.settings.autoAttach ~= true then
+    return
+  end
+  if _TF_AUTOATTACHED == spec.processName then
+    return
+  end
+  local ok = pcall(function() getAutoAttachList().add(spec.processName) end)
+  if ok then
+    _TF_AUTOATTACHED = spec.processName
+  end
+end
+
+-- ---- AOB 扫描（三产出物统一公式，generators/exe/README.md §AOB 解析规则）-----
+--   instrLen = 首个 ?? 下标 + 4（数据段预计算为 src.ilen）
+--   disp32 读取位置 = instr + instrLen - 4
+--   target = instr + instrLen + sext32(disp32)
+--   多命中取地址最小者（与 CE AOBScan 升序扫描语义一致）
+
+local function tf_aob(pattern, off, kind, ilen)
+  local list = AOBScan(pattern)
+  if list == nil then
+    return nil, 'aob-not-found'
+  end
+  local count = list.Count
+  if count == 0 then
+    list.destroy()
+    return nil, 'aob-not-found'
+  end
+  local best = nil
+  for i = 0, count - 1 do
+    local v = tonumber(list.getString(i), 16)
+    if v ~= nil and (best == nil or v < best) then
+      best = v
+    end
+  end
+  list.destroy()
+  if best == nil then
+    return nil, 'aob-parse-failed'
+  end
+  if count > 1 then
+    tf_log(string.format('aob 命中 %d 处，取最小地址 0x%X: %s', count, best, pattern))
+  end
+  local instr = best + off
+  if kind == 'rip-relative' or kind == 'call-target' then
+    if ilen == nil then
+      return nil, 'missing-instr-len'
+    end
+    local disp = signExtend(readInteger(instr + ilen - 4), 31)
+    return instr + ilen + disp
+  end
+  return instr
+end
+
+-- ---- 幂等清理（B-1-6/B-1-7: 重复运行不产生重复条目与热键）-------------------
+
+local function tf_cleanup(spec)
+  local st = TF_STATE
+  if st ~= nil then
+    if st.hotkeys ~= nil then
+      for i = #st.hotkeys, 1, -1 do
+        pcall(function() st.hotkeys[i].destroy() end)
+      end
+    end
+    if st.records ~= nil then
+      for i = #st.records, 1, -1 do
+        pcall(function() st.records[i].destroy() end)
+      end
+    end
+  end
+  TF_STATE = nil
+  -- 兜底: 清掉上一次运行遗留的 [TF] 条目（如表被保存后重新加载、状态丢失）
+  local ok, err = pcall(function()
+    local al = getAddressList()
+    local descs = {}
+    for _, f in ipairs(spec.features) do
+      descs[#descs + 1] = TF_PREFIX .. f.name
+    end
+    for _, g in ipairs(spec.groups) do
+      descs[#descs + 1] = TF_PREFIX .. g.label
+    end
+    for _, d in ipairs(descs) do
+      local rs = al.getMemoryRecordsWithDescription(d)
+      if rs ~= nil then
+        for _, r in ipairs(rs) do
+          pcall(function() r.destroy() end)
+        end
+      end
+    end
+  end)
+  if not ok then
+    tf_log('cleanup: ' .. tostring(err))
+  end
+end
+
+-- ---- 单条功能构建 -----------------------------------------------------------
+-- 地址策略（与 ct 路线一致）:
+--   absolute / pointer+base  -> 直接写 CE 原生地址表达式，由 CE 解析指针链；
+--   aob / pointer+aob        -> 脚本 AOBScan 解析起点后写 0x…，指针链仍由 CE 解析；
+--   任一步失败 -> 条目照常创建（数量与 spec 一一对应），置 '0' 占位、
+--                 不激活锁定、以 feature id 报错，不写坏内存（语义规则 4）。
+
+local function tf_build_feature(spec, f, groups, state)
+  local src = f.source
+  local al = getAddressList()
+  local mr = al.createMemoryRecord()
+  state.records[#state.records + 1] = mr
+  mr.Description = TF_PREFIX .. f.name
+  mr.VarType = f.valueType
+
+  local fail = nil
+  if src.type == 'aob' or (src.type == 'pointer' and src.aob ~= nil) then
+    local start_addr, aerr = tf_aob(src.aob, src.aobOffset, src.aobResult, src.ilen)
+    if start_addr == nil then
+      mr.Address = '0'
+      fail = aerr or 'aob-failed'
+    else
+      mr.Address = string.format('0x%X', math.floor(start_addr))
+    end
+  elseif src.type == 'pointer' then
+    mr.Address = src.base
+  else
+    mr.Address = src.address
+  end
+
+  if src.type == 'pointer' then
+    -- CE 内部按 offsetCount-1 downto 0 解析，故按 spec 倒序写入（tech-notes §3.4）
+    mr.OffsetCount = #src.pointer
+    for i = 1, #src.pointer do
+      mr.setOffset(#src.pointer - i, src.pointer[i])
+    end
+  end
+
+  mr.appendToEntry(groups[f.group])
+
+  if fail == nil then
+    -- 最终地址自检：断链/模块未加载 -> 报该功能 id，不激活锁定（B-1-5）
+    local ok, cur = pcall(function() return mr.getCurrentAddress() end)
+    if not ok or cur == nil or cur == 0 then
+      fail = 'address-unresolved'
+    end
+  end
+
+  mr.Value = tostring(f.value)
+
+  if f.hotkey ~= nil then
+    local action = mrhToggleActivation
+    local hvalue = nil
+    if f.hotkeyAction == 'set' then
+      action = mrhSetValue
+      hvalue = tostring(f.value)
+    end
+    local ok, hk = pcall(function()
+      return mr.createHotkey(f.hotkey, action, hvalue, f.name)
+    end)
+    if ok and hk ~= nil then
+      state.hotkeys[#state.hotkeys + 1] = hk
+    elseif fail == nil then
+      fail = 'hotkey-failed'
+    end
+  end
+
+  if fail ~= nil then
+    error(fail, 0)
+  end
+  if f.lock then
+    mr.Active = true
+  end
+  return mr
+end
+
+-- ---- code-inject（AA 承载；SCAN-SPEC §4.5.2）------------------------------
+-- 非冻结：桩只在命中时改写「待写入值」再执行原指令，绝不做持续写值。
+-- .ct 与 .lua 的 AA 正文逐字节相同：同一 Python 生成器产出同一份字符串，
+-- 差别只在容器（XML 文本 vs Lua 长括号）。
+
+local TF_INJECT = {}
+
+local function tf_inject_enable(spec, f)
+  if TF_INJECT[f.id] ~= nil then
+    return true                       -- 幂等：重复 enable 先跳过（不做双重注入）
+  end
+  local aa = f.inject.aa
+  local okc, cerr = autoAssembleCheck(aa, true)
+  if not okc then
+    error('inject ' .. f.id .. ': autoAssembleCheck 失败: ' .. tostring(cerr), 0)
+  end
+  local oka, dm = autoAssemble(aa, false)
+  if not oka then
+    error('inject ' .. f.id .. ': autoAssemble 失败: ' .. tostring(dm), 0)
+  end
+  TF_INJECT[f.id] = dm
+  tf_log('inject 启用: ' .. f.id)
+  return true
+end
+
+local function tf_inject_disable(f)
+  local dm = TF_INJECT[f.id]
+  if dm == nil then
+    return true
+  end
+  TF_INJECT[f.id] = nil               -- 先摘状态：失败也不留半启用记录
+  local ok, err = pcall(function() autoAssemble(dm) end)
+  if not ok then
+    error('inject ' .. f.id .. ': 停用失败（还原可能不完整）: ' .. tostring(err), 0)
+  end
+  tf_log('inject 停用: ' .. f.id)
+  return true
+end
+
+local function tf_build_inject(spec, f)
+  local st = TF_STATE
+  if f.hotkey ~= nil then
+    local function tf_inject_toggle()
+      if TF_INJECT[f.id] == nil then
+        local ok, err = pcall(tf_inject_enable, spec, f)
+        if not ok then tf_warn(tostring(err)) end
+      else
+        local ok, err = pcall(tf_inject_disable, f)
+        if not ok then tf_warn(tostring(err)) end
+      end
+    end
+    local ok, hk = pcall(function()
+      return createHotkeyEx(tf_inject_toggle, function() end, f.hotkey)
+    end)
+    if ok and hk ~= nil then
+      st.hotkeys[#st.hotkeys + 1] = hk
+    end
+  end
+  if f.inject.autoEnable then
+    return tf_inject_enable(spec, f)
+  end
+  tf_log('inject 就绪（未启用，autoEnable=false）: ' .. f.id)
+  return true
+end
+
+-- ---- 构建全部 ----------------------------------------------------------------
+
+local function tf_build(spec)
+  if getOpenedProcessID() == 0 then
+    error('process-not-attached', 0)
+  end
+  local al = getAddressList()
+  local state = { records = {}, hotkeys = {} }
+  TF_STATE = state
+  local groups = {}
+  local failed = {}
+
+  for _, g in ipairs(spec.groups) do
+    local ok, err = pcall(function()
+      local gr = al.createMemoryRecord()
+      gr.Description = TF_PREFIX .. g.label
+      gr.IsGroupHeader = true
+      state.records[#state.records + 1] = gr
+      groups[g.id] = gr
+    end)
+    if not ok then
+      failed[#failed + 1] = 'group:' .. g.id .. '(' .. tostring(err) .. ')'
+    end
+  end
+
+  for _, f in ipairs(spec.features) do
+    local ok, err
+    if f.inject ~= nil then
+      ok, err = pcall(tf_build_inject, spec, f)
+    else
+      ok, err = pcall(tf_build_feature, spec, f, groups, state)
+    end
+    if not ok then
+      failed[#failed + 1] = f.id .. '(' .. f.name .. '):' .. tostring(err)
+    end
+  end
+
+  if #failed > 0 then
+    tf_warn('以下条目未就绪: ' .. table.concat(failed, ', '))
+  end
+  tf_log(string.format('build 完成: %d 分组 / %d 功能 / %d 失败',
+                       #spec.groups, #spec.features, #failed))
+  return #failed == 0
+end
+
+-- ---- 等待进程（one-shot 定时链，运行令牌防重复）------------------------------
+
+local tf_main  -- 前置声明（tf_wait 的定时回调里调用）
+
+local function tf_wait(spec, run_token, retries)
+  if retries <= 0 then
+    tf_warn('等待进程超时: ' .. spec.processName .. '（启动进程后重新执行本脚本）')
+    return
+  end
+  if not TF_WAIT_NOTIFIED then
+    TF_WAIT_NOTIFIED = true
+    tf_warn(string.format('未找到进程 %s，2 秒后自动重试（最多 %d 次）…',
+                          spec.processName, retries))
+  end
+  createTimer(2000, function()
+    if run_token ~= _TF_RUN_TOKEN then
+      return  -- 本脚本已被重新执行，旧定时链作废
+    end
+    if tf_attach(spec) then
+      tf_main(spec)
+    else
+      tf_wait(spec, run_token, retries - 1)
+    end
+  end)
+end
+
+tf_main = function(spec)
+  _TF_RUN_TOKEN = (_TF_RUN_TOKEN or 0) + 1
+  TF_WAIT_NOTIFIED = false
+  tf_cleanup(spec)
+  tf_enable_autoattach(spec)
+  if tf_attach(spec) then
+    return tf_build(spec)
+  end
+  tf_wait(spec, _TF_RUN_TOKEN, 60)
+  return false
+end
+
+-- ---- 入口（SPEC 数据段由 generate.py 拼接在本模板之前）----------------------
+
+local TF_OK = false
+if type(SPEC) == 'table' then
+  local ok, err = pcall(tf_main, SPEC)
+  if not ok then
+    tf_warn('脚本执行失败: ' .. tostring(err))
+  end
+  TF_OK = ok
+end
+return TF_OK

@@ -1,0 +1,54 @@
+{
+  "name": "dsh-trainer-factory",
+  "version": "1.1.0",
+  "private": false,
+  "description": "Agent tool and sidebar panel that generate Cheat Engine trainer artifacts from a Trainer Spec JSON.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "slots",
+        "locale"
+      ]
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "native",
+    "assets",
+    "native/assets/trainer-template.exe"
+  ],
+  "dependencies": {
+    "koffi": "3.5.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fyhbauyg/dsh-trainer-factory.git"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "cheat-engine",
+    "trainer",
+    "memory",
+    "reverse-engineering",
+    "plugin"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "specVersion": "1.0",
+  "trainerName": "MockGame Inject Trainer",
+  "processName": "MockGame.exe",
+  "settings": {
+    "autoAttach": true,
+    "topmost": true,
+    "lockPollMs": 200
+  },
+  "groups": [
+    {
+      "id": "combat",
+      "label": "战斗"
+    }
+  ],
+  "features": [
+    {
+      "id": "own-health",
+      "name": "我方生命值",
+      "group": "combat",
+      "source": {
+        "type": "pointer",
+        "pointer": [
+          0
+        ],
+        "base": "MockGame.exe+0x28D70"
+      },
+      "valueType": "float",
+      "value": 100.0,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": null,
+      "hotkeyKeys": null,
+      "description": "gPlayers[0].health：只用于显示/校验，不是注入承载"
+    },
+    {
+      "id": "win-without-freeze",
+      "name": "只保护我方（条件注入）",
+      "group": "combat",
+      "source": {
+        "type": "pointer",
+        "pointer": [
+          0
+        ],
+        "base": "MockGame.exe+0x28D70"
+      },
+      "valueType": "float",
+      "value": 100.0,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": "F6",
+      "hotkeyKeys": [
+        117
+      ],
+      "description": "在共用的 ApplyDamage 写点上按 teamId 分支：只把我方的待写入值替换为 100.0",
+      "inject": {
+        "anchor": {
+          "type": "aob",
+          "resolved": null,
+          "resolvedAt": "runtime",
+          "aob": "F3 0F 11 41 ?? C3",
+          "aobOffset": 0
+        },
+        "patchLen": 5,
+        "originalBytes": "F3 0F 11 41 00",
+        "condition": {
+          "kind": "field-compare",
+          "baseRegister": "rcx",
+          "fieldOffset": 8,
+          "fieldType": "4bytes",
+          "op": "eq",
+          "value": 0
+        },
+        "action": {
+          "kind": "heal",
+          "valueType": "float",
+          "value": 100.0
+        },
+        "preserveOriginal": "strict",
+        "autoEnable": false,
+        "note": "只在 [rcx+8]==0（我方）时把待写入值替换为 100.0；敌方原样执行"
+      }
+    }
+  ],
+  "description": "code-inject 样例 spec：我方单位受伤即回血（条件注入，非冻结）。source.base 的 RVA 由 mock --print-rvas 校准（mock/e2e_inject.py 生成校准副本）",
+  "sourceFile": "mock-game.inject.json"
+}

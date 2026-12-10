@@ -1,0 +1,669 @@
+{
+  "scanSpecVersion": "1.0",
+  "capability": "struct-diff",
+  "ok": true,
+  "process": {
+    "name": "18908",
+    "pid": 18908,
+    "pointerSize": 8,
+    "is64Bit": true,
+    "moduleBase": "0x7FF710A50000"
+  },
+  "input": {
+    "mode": "groups",
+    "size": 40,
+    "instances": [
+      {
+        "label": "own1",
+        "tag": "own",
+        "address": "0x7FF710A78D70",
+        "addressText": "0x7FF710A78D70",
+        "rva": 167280
+      },
+      {
+        "label": "own2",
+        "tag": "own",
+        "address": "0x7FF710A78D98",
+        "addressText": "0x7FF710A78D98",
+        "rva": 167320
+      },
+      {
+        "label": "enemy1",
+        "tag": "enemy",
+        "address": "0x7FF710A78DC0",
+        "addressText": "0x7FF710A78DC0",
+        "rva": 167360
+      },
+      {
+        "label": "enemy2",
+        "tag": "enemy",
+        "address": "0x7FF710A78DE8",
+        "addressText": "0x7FF710A78DE8",
+        "rva": 167400
+      }
+    ]
+  },
+  "groupMode": true,
+  "sampling": {
+    "samples": 3,
+    "intervalMs": 0
+  },
+  "fields": [
+    {
+      "offset": 0,
+      "size": 4,
+      "type": "float",
+      "confidence": 0.85,
+      "typeNotes": [],
+      "values": {
+        "own1": 100.0,
+        "own2": 100.0,
+        "enemy1": 79.0,
+        "enemy2": 79.0
+      },
+      "differs": true,
+      "delta": 21.0,
+      "likelyPadding": false
+    },
+    {
+      "offset": 4,
+      "size": 4,
+      "type": "float",
+      "confidence": 0.85,
+      "typeNotes": [],
+      "values": {
+        "own1": 100.0,
+        "own2": 100.0,
+        "enemy1": 100.0,
+        "enemy2": 100.0
+      },
+      "differs": false,
+      "delta": 0,
+      "likelyPadding": false
+    },
+    {
+      "offset": 8,
+      "size": 4,
+      "type": "int32",
+      "confidence": 0.75,
+      "typeNotes": [
+        "M-1: 4 字节位型同时可解释为 int 与 float，取 int32"
+      ],
+      "values": {
+        "own1": 0,
+        "own2": 0,
+        "enemy1": 1,
+        "enemy2": 1
+      },
+      "differs": true,
+      "delta": 1,
+      "likelyPadding": false
+    },
+    {
+      "offset": 12,
+      "size": 1,
+      "type": "bool",
+      "confidence": 0.7,
+      "typeNotes": [],
+      "values": {
+        "own1": 1,
+        "own2": 1,
+        "enemy1": 1,
+        "enemy2": 1
+      },
+      "differs": false,
+      "delta": 0,
+      "likelyPadding": false
+    },
+    {
+      "offset": 13,
+      "size": 3,
+      "type": "bytes",
+      "confidence": 0.3,
+      "typeNotes": [],
+      "values": {
+        "own1": 0,
+        "own2": 0,
+        "enemy1": 0,
+        "enemy2": 0
+      },
+      "differs": false,
+      "delta": 0,
+      "likelyPadding": true
+    },
+    {
+      "offset": 16,
+      "size": 4,
+      "type": "float",
+      "confidence": 0.85,
+      "typeNotes": [],
+      "values": {
+        "own1": 100.0,
+        "own2": 100.0,
+        "enemy1": 60.0,
+        "enemy2": 60.0
+      },
+      "differs": true,
+      "delta": 40.0,
+      "likelyPadding": false
+    },
+    {
+      "offset": 20,
+      "size": 4,
+      "type": "bytes",
+      "confidence": 0.3,
+      "typeNotes": [],
+      "values": {
+        "own1": 0,
+        "own2": 0,
+        "enemy1": 0,
+        "enemy2": 0
+      },
+      "differs": false,
+      "delta": 0,
+      "likelyPadding": false
+    },
+    {
+      "offset": 24,
+      "size": 8,
+      "type": "ptr",
+      "confidence": 0.9,
+      "typeNotes": [],
+      "values": {
+        "own1": 140699113014080,
+        "own2": 140699113014080,
+        "enemy1": 140699113014088,
+        "enemy2": 140699113014088
+      },
+      "differs": true,
+      "delta": 8,
+      "likelyPadding": false
+    },
+    {
+      "offset": 32,
+      "size": 4,
+      "type": "int32",
+      "confidence": 0.75,
+      "typeNotes": [
+        "M-1: 4 字节位型同时可解释为 int 与 float，取 int32"
+      ],
+      "values": {
+        "own1": 1,
+        "own2": 1,
+        "enemy1": 2,
+        "enemy2": 2
+      },
+      "differs": true,
+      "delta": 1,
+      "likelyPadding": false
+    },
+    {
+      "offset": 36,
+      "size": 4,
+      "type": "bytes",
+      "confidence": 0.3,
+      "typeNotes": [],
+      "values": {
+        "own1": 0,
+        "own2": 0,
+        "enemy1": 0,
+        "enemy2": 0
+      },
+      "differs": false,
+      "delta": 0,
+      "likelyPadding": false
+    }
+  ],
+  "discriminators": [
+    {
+      "offset": 8,
+      "size": 4,
+      "type": "int32",
+      "confidence": 0.75,
+      "score": 0.97,
+      "recommended": true,
+      "why": [
+        "stable",
+        "const-in-own",
+        "differs-between-groups"
+      ],
+      "sampleValues": {
+        "own1": [
+          0,
+          0,
+          0
+        ],
+        "own2": [
+          0,
+          0,
+          0
+        ],
+        "enemy1": [
+          1,
+          1,
+          1
+        ],
+        "enemy2": [
+          1,
+          1,
+          1
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 8,
+        "fieldType": "4bytes",
+        "op": "eq",
+        "value": 0
+      },
+      "misjudgeRisk": [
+        "M-2: 小整数也可能是 bool/枚举"
+      ]
+    },
+    {
+      "offset": 32,
+      "size": 4,
+      "type": "int32",
+      "confidence": 0.75,
+      "score": 0.97,
+      "recommended": true,
+      "why": [
+        "stable",
+        "const-in-own",
+        "differs-between-groups"
+      ],
+      "sampleValues": {
+        "own1": [
+          1,
+          1,
+          1
+        ],
+        "own2": [
+          1,
+          1,
+          1
+        ],
+        "enemy1": [
+          2,
+          2,
+          2
+        ],
+        "enemy2": [
+          2,
+          2,
+          2
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 32,
+        "fieldType": "4bytes",
+        "op": "eq",
+        "value": 1
+      },
+      "misjudgeRisk": [
+        "M-2: 小整数也可能是 bool/枚举"
+      ]
+    },
+    {
+      "offset": 0,
+      "size": 4,
+      "type": "float",
+      "confidence": 0.85,
+      "score": 0.93,
+      "recommended": true,
+      "why": [
+        "stable",
+        "const-in-own",
+        "differs-between-groups"
+      ],
+      "sampleValues": {
+        "own1": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "own2": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "enemy1": [
+          79.0,
+          79.0,
+          79.0
+        ],
+        "enemy2": [
+          79.0,
+          79.0,
+          79.0
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 0,
+        "fieldType": "float",
+        "op": "eq",
+        "value": 100.0
+      },
+      "misjudgeRisk": []
+    },
+    {
+      "offset": 16,
+      "size": 4,
+      "type": "float",
+      "confidence": 0.85,
+      "score": 0.93,
+      "recommended": true,
+      "why": [
+        "stable",
+        "const-in-own",
+        "differs-between-groups"
+      ],
+      "sampleValues": {
+        "own1": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "own2": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "enemy1": [
+          60.0,
+          60.0,
+          60.0
+        ],
+        "enemy2": [
+          60.0,
+          60.0,
+          60.0
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 16,
+        "fieldType": "float",
+        "op": "eq",
+        "value": 100.0
+      },
+      "misjudgeRisk": []
+    },
+    {
+      "offset": 24,
+      "size": 8,
+      "type": "ptr",
+      "confidence": 0.9,
+      "score": 0.92,
+      "recommended": true,
+      "why": [
+        "stable",
+        "const-in-own",
+        "differs-between-groups"
+      ],
+      "sampleValues": {
+        "own1": [
+          140699113014080,
+          140699113014080,
+          140699113014080
+        ],
+        "own2": [
+          140699113014080,
+          140699113014080,
+          140699113014080
+        ],
+        "enemy1": [
+          140699113014088,
+          140699113014088,
+          140699113014088
+        ],
+        "enemy2": [
+          140699113014088,
+          140699113014088,
+          140699113014088
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 24,
+        "fieldType": "8bytes",
+        "op": "eq",
+        "value": 140699113014080
+      },
+      "misjudgeRisk": [
+        "M-3: 指针也可能被切成 2×int32"
+      ]
+    },
+    {
+      "offset": 12,
+      "size": 1,
+      "type": "bool",
+      "confidence": 0.7,
+      "score": 0.8,
+      "recommended": false,
+      "why": [
+        "stable",
+        "const-in-own"
+      ],
+      "sampleValues": {
+        "own1": [
+          1,
+          1,
+          1
+        ],
+        "own2": [
+          1,
+          1,
+          1
+        ],
+        "enemy1": [
+          1,
+          1,
+          1
+        ],
+        "enemy2": [
+          1,
+          1,
+          1
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 12,
+        "fieldType": "byte",
+        "op": "eq",
+        "value": 1
+      },
+      "misjudgeRisk": [
+        "M-2: 值域 {0,1} 也可能是 bool/枚举"
+      ]
+    },
+    {
+      "offset": 4,
+      "size": 4,
+      "type": "float",
+      "confidence": 0.73,
+      "score": 0.73,
+      "recommended": false,
+      "why": [
+        "stable",
+        "const-in-own"
+      ],
+      "sampleValues": {
+        "own1": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "own2": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "enemy1": [
+          100.0,
+          100.0,
+          100.0
+        ],
+        "enemy2": [
+          100.0,
+          100.0,
+          100.0
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 4,
+        "fieldType": "float",
+        "op": "eq",
+        "value": 100.0
+      },
+      "misjudgeRisk": []
+    },
+    {
+      "offset": 20,
+      "size": 4,
+      "type": "bytes",
+      "confidence": 0.3,
+      "score": 0.71,
+      "recommended": false,
+      "why": [
+        "stable",
+        "const-in-own"
+      ],
+      "sampleValues": {
+        "own1": [
+          0,
+          0,
+          0
+        ],
+        "own2": [
+          0,
+          0,
+          0
+        ],
+        "enemy1": [
+          0,
+          0,
+          0
+        ],
+        "enemy2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 20,
+        "fieldType": "byte",
+        "op": "eq",
+        "value": 0
+      },
+      "misjudgeRisk": []
+    },
+    {
+      "offset": 36,
+      "size": 4,
+      "type": "bytes",
+      "confidence": 0.3,
+      "score": 0.71,
+      "recommended": false,
+      "why": [
+        "stable",
+        "const-in-own"
+      ],
+      "sampleValues": {
+        "own1": [
+          0,
+          0,
+          0
+        ],
+        "own2": [
+          0,
+          0,
+          0
+        ],
+        "enemy1": [
+          0,
+          0,
+          0
+        ],
+        "enemy2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 36,
+        "fieldType": "byte",
+        "op": "eq",
+        "value": 0
+      },
+      "misjudgeRisk": []
+    },
+    {
+      "offset": 13,
+      "size": 3,
+      "type": "bytes",
+      "confidence": 0.3,
+      "score": 0.61,
+      "recommended": false,
+      "why": [
+        "stable",
+        "const-in-own",
+        "likely-padding(M-4)"
+      ],
+      "sampleValues": {
+        "own1": [
+          0,
+          0,
+          0
+        ],
+        "own2": [
+          0,
+          0,
+          0
+        ],
+        "enemy1": [
+          0,
+          0,
+          0
+        ],
+        "enemy2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "compareTemplate": {
+        "kind": "field-compare",
+        "baseRegister": "<unknown>",
+        "fieldOffset": 13,
+        "fieldType": "byte",
+        "op": "eq",
+        "value": 0
+      },
+      "misjudgeRisk": []
+    }
+  ],
+  "typeNotes": [
+    "M-1: 4 字节位型同时可解释为 int 与 float，取 int32",
+    "M-1: 4 字节位型同时可解释为 int 与 float，取 int32"
+  ],
+  "warnings": [],
+  "errors": []
+}

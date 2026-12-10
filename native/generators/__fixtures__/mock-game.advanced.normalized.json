@@ -1,0 +1,150 @@
+{
+  "specVersion": "1.0",
+  "trainerName": "MockGame Advanced Trainer",
+  "processName": "MockGame.exe",
+  "settings": {
+    "autoAttach": true,
+    "topmost": false,
+    "lockPollMs": 300
+  },
+  "groups": [
+    {
+      "id": "player",
+      "label": "玩家"
+    },
+    {
+      "id": "world",
+      "label": "世界"
+    },
+    {
+      "id": "debug",
+      "label": "调试"
+    }
+  ],
+  "features": [
+    {
+      "id": "exp-lock",
+      "name": "经验加成",
+      "group": "player",
+      "source": {
+        "type": "absolute",
+        "address": "MockGame.exe+0x27008"
+      },
+      "valueType": "double",
+      "value": 9999.5,
+      "hotkeyAction": "toggle",
+      "lock": true,
+      "hotkey": "F4",
+      "hotkeyKeys": [
+        115
+      ],
+      "description": "double 类型锁定（mock gExp）"
+    },
+    {
+      "id": "crit-boost",
+      "name": "暴击等级",
+      "group": "player",
+      "source": {
+        "type": "absolute",
+        "address": "MockGame.exe+0x27004"
+      },
+      "valueType": "2bytes",
+      "value": 1000,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": null,
+      "hotkeyKeys": null,
+      "description": "2bytes 绝对地址（mock gCrit）"
+    },
+    {
+      "id": "gold-cap",
+      "name": "金币上限",
+      "group": "world",
+      "source": {
+        "type": "aob",
+        "aob": "48 8B 83 ?? ?? ?? ?? 83 38 64 7E 05",
+        "aobOffset": 12,
+        "aobResult": "address"
+      },
+      "valueType": "8bytes",
+      "value": 99999999,
+      "hotkeyAction": "set",
+      "lock": false,
+      "hotkey": "Ctrl+G",
+      "hotkeyKeys": [
+        17,
+        71
+      ],
+      "description": "AOB address 语义，命中 +12 即 gold 数据；Ctrl+G 写入值（set 动作）"
+    },
+    {
+      "id": "speed-hold",
+      "name": "移动速度保持",
+      "group": "world",
+      "source": {
+        "type": "pointer",
+        "aob": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 05 F3 0F 10 40",
+        "aobOffset": 0,
+        "aobResult": "rip-relative",
+        "ilen": 7,
+        "pointer": [
+          0,
+          24
+        ]
+      },
+      "valueType": "float",
+      "value": 2.5,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": "Ctrl+Shift+T",
+      "hotkeyKeys": [
+        17,
+        16,
+        84
+      ],
+      "description": "AOB（rip-relative）起点 + 两级指针链（mock chain B）；三键组合热键"
+    },
+    {
+      "id": "god-mode-flag",
+      "name": "一击必杀",
+      "group": "debug",
+      "source": {
+        "type": "absolute",
+        "address": "MockGame.exe+0x27CC8"
+      },
+      "valueType": "byte",
+      "value": 1,
+      "hotkeyAction": "toggle",
+      "lock": true,
+      "hotkey": "Numpad1",
+      "hotkeyKeys": [
+        97
+      ]
+    },
+    {
+      "id": "stamina-hold",
+      "name": "耐力保持",
+      "group": "debug",
+      "source": {
+        "type": "pointer",
+        "pointer": [
+          16,
+          8,
+          32
+        ],
+        "base": "MockGame.exe+0x27010"
+      },
+      "valueType": "float",
+      "value": 100.0,
+      "hotkeyAction": "toggle",
+      "lock": false,
+      "hotkey": "F5",
+      "hotkeyKeys": [
+        116
+      ],
+      "description": "静态基址三级指针链（mock chain A）"
+    }
+  ],
+  "description": "第二示例：double/2bytes 类型、set 热键动作、三键组合热键、AOB+指针链混合；RVA 与 AOB 布局对齐 mock --print-rvas 实测",
+  "sourceFile": "mock-game.advanced.json"
+}

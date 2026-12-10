@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "训练器工厂",
+    "description": "从 Trainer Spec JSON 生成 Cheat Engine 训练器产物：.ct 表、CE Lua 脚本与独立 EXE，并附只读侧栏面板，列出工作区 spec、产物与最近一次自检。spec 须为严格 JSON；自检会先清空 trainer-factory/build 再重建；EXE 产物需 Windows 与 .NET Framework 编译器。",
+    "detail": "docs/DETAIL.md"
+  }
+}

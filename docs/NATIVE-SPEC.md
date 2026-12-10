@@ -442,7 +442,7 @@ dsh-trainer-factory/
 | mock 游戏 v2 | `trainer-factory/mock/mock.c` → `build/out/MockGame.exe` | 链 A（`[16,8,32]`）/ 链 B（`[0,24]`）/ `gPlayers[4]`（`teamId@+8`）/ `ApplyDamage` 共用写点 / `playersWon` |
 | mock 观测面 | `build/out/run-*/mock-state.json` | 真值通道（`rva{health,rootA,rootB,players,applyDamage}`、`players[]`、`playersWon`） |
 | spec 样例 | `trainer-factory/specs/mock-game.sample.json`、`mock-game.advanced.json` | 三产物生成 |
-| 真机靶子 | `Tutorial-x86_64.exe`（第 8 关） | writer-anchored 第一靶子（`root=+0x346CE0`、`offsets=[0x38,0x48,0x8,0xE8,0x98,0x18,0x0]`、`field=+0x18`、搬家前后值 `1678`） |
+| 真机靶子 | `TARGET.exe` | writer-anchored 首靶（`root=+0xRVA`、`offsets=[…]`、`field=+0xOFF`、搬家前后值 `V0`） |
 
 ### 6.2 与 python 逐项对齐（`[PAR-*]`）
 

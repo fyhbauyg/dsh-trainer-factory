@@ -4,7 +4,7 @@
  * （CE "auto run script on process open" 的原生等价物）
  *
  * 真机依据（CE 官方教程第 9 关）：点「重新启动游戏并自动执行」时，
- * 教程主进程退出并拉起新的 gtutorial-x86_64.exe 子进程；我们打在旧进程 .text 上的
+ * 目标进程退出并拉起同名的新进程；我们打在旧进程 .text 上的
  * 入口补丁随进程消失，必须在新进程里重新打一次。CE 里靠 CE 自己做这件事，
  * 没有 CE 时必须自己盯着 PID 换代。
  *
@@ -32,7 +32,7 @@ class ReapplyError extends Error {
 /**
  * 盯同名进程换代并重放补丁。
  * @param {object} opts
- *   imageName     进程映像名（大小写不敏感），如 'gtutorial-x86_64.exe'
+ *   imageName     进程映像名（大小写不敏感），如 'SampleGame.exe'
  *   apply         async ({pid}) => 任意结果；抛错会被记录
  *   listProcesses () => { ok, data:[{pid,name}] }，默认 win32.listProcesses
  *   timeoutMs     总预算，默认 60000

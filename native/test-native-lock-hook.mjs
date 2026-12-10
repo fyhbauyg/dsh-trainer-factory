@@ -287,14 +287,14 @@ console.log('\n== reapply：进程换代后重打 ==');
   let round = 0;
   const clock = { now: () => round * 100, sleep: async () => { round += 1; } };
   const res = await reapply.watchAndReapply({
-    imageName: 'gtutorial-x86_64.exe',
+    imageName: 'SampleGame.exe',
     skipPid: 111,
     timeoutMs: 10000,
     pollMs: 1,
     clock,
     listProcesses: () => (round === 0
-      ? { ok: true, data: [{ pid: 111, name: 'gtutorial-x86_64.exe' }] }
-      : { ok: true, data: [{ pid: 222, name: 'Gtutorial-X86_64.exe' }] }),
+      ? { ok: true, data: [{ pid: 111, name: 'SampleGame.exe' }] }
+      : { ok: true, data: [{ pid: 222, name: 'SAMPLEGAME.exe' }] }),
     apply: async ({ pid }) => { calls.push(pid); return { ok: true, entry: '0x10004BB70' }; },
   });
   check(res.ok, 'reapply 成功', JSON.stringify(res.data.events));

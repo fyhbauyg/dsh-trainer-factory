@@ -1,40 +1,51 @@
 # dsh-trainer-factory
 
-A DeepSeek Harness (DSH) plugin that generates **Cheat Engine trainer artifacts** — `.ct` tables, CE Lua scripts and a standalone Windows trainer `.exe` — from a single declarative **Trainer Spec JSON**.
+A **DeepSeek Harness (DSH) plugin** that turns a declarative *Trainer Spec* into Cheat Engine artifacts — a `.ct` table, a CE Lua script, and a standalone Windows trainer host — with every memory operation performed by the plugin's own pure-Node native kernel.
 
-Everything runs on a pure-Node native kernel: process/memory access goes through [koffi](https://koffi.dev/) FFI calls into `kernel32`/`user32`. There is no Python, no Cheat Engine automation, and no child process anywhere on the native path (the test suite asserts `spawn`/`exec`/`fork` are never called).
+The plugin is the product: it registers one DSH tool (`trainer_factory`) plus a sidebar panel. No game, no prebuilt trainer binary, no bundled cheat ships with it.
 
 ```
 Trainer Spec JSON ──► trainer_factory ──► <name>.ct   (Cheat Engine table)
                                       ├─► <name>.lua  (CE Lua script)
-                                      └─► <name>.exe  + <name>.tfcfg  (standalone trainer)
+                                      └─► <name>.exe + <name>.tfcfg
 ```
 
-## Status
+Memory access goes through [koffi](https://koffi.dev/) FFI into `kernel32` / `user32` — no Python, no Cheat Engine automation, and no child process on the native path (the test suite asserts `spawn` / `exec` / `fork` are never called).
 
-| Part | State |
-|---|---|
-| Native kernel (read/write/scan/pointer-map/struct-diff/inject) | ✅ tests green |
-| `lock` / `hook` / `reapply` actions | ✅ 38 assertions |
-| Standalone EXE runtime (WinForms window) | ✅ runs, verified on a live target |
-| CE tutorial levels 2, 3, 4, 6, 8 | ✅ each verified by actually passing the level |
-| CE tutorial levels 5, 7, 9 (code-injection style) | ⚠️ see [Limitations](#limitations) |
+## Install into DSH
 
-Test suites: `native/test-native-core.mjs` (37), `native/test-native-products.mjs` (36), `native/test-native-lock-hook.mjs` (38), plus `native/test-native-writer.mjs` (needs a mock target running).
+1. Copy this directory into your DSH profile's plugin folder:
 
-## Install
+   ```
+   <profile>/plugins/dsh-trainer-factory/
+   ```
 
-This is a local DSH plugin. Copy the directory into your DSH profile's plugin folder:
+2. Install the single dependency (not committed):
+
+   ```
+   npm install koffi
+   ```
+
+3. Restart DSH (or reload plugins). The tool `trainer_factory` appears in the model tool list and a *Trainer Factory* panel appears in the sidebar.
+
+Verify the install:
 
 ```
-<profile>/plugins/dsh-trainer-factory/
+node --input-type=module -e "const m=await import('file:///<path>/index.js'); m.apply({tools:{register:()=>()=>{}},effect:()=>{}},{})"
+node native/test-native-core.mjs
+node native/test-native-products.mjs
+node native/test-native-lock-hook.mjs
 ```
 
-DSH loads `index.js` (the host half: registers the `trainer_factory` tool and a read-only state route) and `client.js` (the web half: sidebar panel). Dependencies: `koffi` (install with your package manager, `node_modules/` is not committed).
+The optional standalone EXE artifact needs a one-time build (Windows + .NET Framework 4.x):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File native/assets/build-template.ps1
+```
+
+That produces `native/assets/trainer-template.exe`. Without it, `generate format=exe` reports the missing template and everything else keeps working.
 
 ## Tool actions
-
-`trainer_factory` exposes nine actions:
 
 | Action | What it does |
 |---|---|
@@ -45,16 +56,16 @@ DSH loads `index.js` (the host half: registers the `trainer_factory` tool and a 
 | `struct-diff` | Compare N live instances and rank discriminating fields |
 | `inject` | Build and validate a code-inject fragment |
 | `lock` | Chain-following freeze: static root + offsets re-resolved every tick |
-| `hook` | Entry detour: conditional stub in a code cave, with a hard "replayed == covered" invariant |
+| `hook` | Entry detour: conditional stub in a code cave, with a hard `replayed == covered` invariant |
 | `reapply` | Watch a process image for a new PID and re-apply patches (CE "auto run script on open") |
 
-### Example: pass CE tutorial step 8 with a pointer-path lock
+### Example — chain-following lock
 
 ```js
 trainer_factory({
   action: 'lock',
-  process: 'Tutorial-x86_64.exe',
-  root: 'Tutorial-x86_64.exe+0x346CA0',
+  process: 'SampleGame.exe',
+  root: 'SampleGame.exe+0x346CA0',
   offsets: [0, 0x10, 0x18, 0, 0x18],
   value: 5000,
   valueType: '4bytes',
@@ -63,7 +74,22 @@ trainer_factory({
 })
 ```
 
-The chain is re-walked every tick, so it survives the tutorial rebuilding its pointer chain ("change pointer").
+The chain is re-walked on every tick, so it survives the target rebuilding its pointer path.
+
+### Example — entry detour with a guard
+
+```js
+trainer_factory({
+  action: 'hook',
+  process: 'SampleGame.exe',
+  entry: 'SampleGame.exe+0x4BB70',
+  prologue: '554889E5488D6424A048895DC0',
+  condition: '{"kind":"dword","offset":20,"equals":1}',
+  writes: '[]',          // match → return immediately
+})
+```
+
+`hook` refuses to patch when the bytes at `entry` differ from `prologue`, and refuses when the replayed length is not exactly the covered length — the two failure modes that silently corrupt a target.
 
 ## Trainer Spec
 
@@ -71,70 +97,62 @@ The chain is re-walked every tick, so it survives the tutorial rebuilding its po
 {
   "specVersion": "1.0",
   "trainerName": "Example trainer",
-  "processName": "Game.exe",
+  "processName": "SampleGame.exe",
   "settings": { "autoAttach": true, "topmost": true, "lockPollMs": 50 },
   "groups": [{ "id": "g", "label": "Player" }],
   "features": [{
     "id": "hp",
-    "name": "Infinite health",
+    "name": "Health",
     "group": "g",
-    "source": {
-      "type": "pointer",
-      "base": "Game.exe+0x346C10",
-      "pointer": [0, 0x10],
-      "fieldOffset": 0x800
-    },
+    "source": { "type": "pointer", "base": "SampleGame.exe+0x346C10", "pointer": [0, 0x10], "fieldOffset": 0x800 },
     "valueType": "4bytes",
     "value": 5000,
     "hotkey": "1",
     "lock": true,
-    "gateWindow": "Step 8"
+    "gateWindow": "Sample Window"
   }]
 }
 ```
 
-Supported feature options:
+| Field | Values |
+|---|---|
+| `source.type` | `absolute` · `aob` · `pointer` (`aobResult`: `address` / `rip-relative` / `call-target`) |
+| `valueType` | `1byte` `2bytes` `4bytes` `8bytes` `float` `double` |
+| `hotkey` / `hotkeyAction` | key name · `toggle` / `set` |
+| `lock` | freeze the value on every poll |
+| `gateWindow` | only write while a window with this title substring exists in the target |
+| `patchBytes` / `patchOriginal` | replace code bytes, verified against the original, restored on exit |
+| `patchAob` / `patchAobOffset` | locate the patch site by signature when the address moves between runs |
 
-- `source.type`: `absolute` | `aob` | `pointer` (with `aobResult: address | rip-relative | call-target`)
-- `valueType`: `1byte` `2bytes` `4bytes` `8bytes` `float` `double`
-- `hotkey` / `hotkeyAction`: `toggle` | `set`
-- `lock`, `gateWindow`, `patchAddress` / `patchBytes` / `patchOriginal` / `patchAob`
+## Native kernel
 
-### Feature gates and patches (EXE runtime)
+```
+native/win32.js        process/memory primitives over koffi (Session: read/write/protect/alloc)
+native/scanner.js      value scans and pointer scanning
+native/pointermap.js   chain resolution, forward walks
+native/writer.js       find the instruction that writes an address (debug-based)
+native/structdiff.js   instance comparison and field ranking
+native/inject.js       code-inject fragment validation
+native/chainlock.js    re-resolving freeze loop
+native/entryhook.js    entry detour: build / apply / verify / revert
+native/reapply.js      re-apply on process restart
+```
 
-- `gateWindow` — only write while a window whose title contains this substring exists in the target process. This is what makes a multi-level trainer safe: features belonging to another level are skipped and logged as `gate-skip`.
-- `patchBytes` — replace code bytes (CE's "replace with NOPs"), verified against `patchOriginal` before writing, restored when the trainer window closes.
-- `patchAob` + `patchAobOffset` — locate the patch site by AOB scan when the address moves between runs.
+## Tests
 
-## The standalone trainer
-
-`generate` copies a prebuilt WinForms host (`native/assets/trainer-template.exe`, rebuilt with `native/assets/build-template.ps1` and the .NET Framework `csc`) and writes a sibling `<name>.tfcfg`. At runtime the EXE:
-
-- shows a trainer window: `《<game>》 N 项修改器`, a `快捷键 / 功能列表` table, process name and PID, a status line;
-- auto-attaches, resolves every feature, locks the ones marked `lock`;
-- re-resolves pointer chains each poll and keeps writing through rebuilds;
-- **reads before writing** (`SafeWrite`) and requires two consecutive identical resolves before switching to a new address, so a half-built chain is never written to;
-- writes a `<name>.log` next to the exe;
-- accepts `--pid <n>` (skip process enumeration) and `--headless` (apply once, print JSON, exit).
+| Suite | Assertions |
+|---|---|
+| `native/test-native-core.mjs` | 37 |
+| `native/test-native-products.mjs` | 36 |
+| `native/test-native-lock-hook.mjs` | 38 |
+| `native/test-native-writer.mjs` | 121 (needs a mock target running) |
 
 ## Limitations
 
-- The trainer EXE covers **read/write/lock** features and **static code patches**. Conditional code injection (as CE tutorial levels 7 and 9 require) is not implemented in the EXE runtime; use the generated `.ct` / `.lua`, which carry an Auto Assemble script.
-- CE tutorial level 5 patches a writer whose instruction bytes differ between runs; `patchAob` needs a pattern that is stable for the target build.
-- `hook` is x64-only, uses `rcx` as the first-argument register, and needs the caller to supply a `prologue` that ends on an instruction boundary (no length decoder is bundled).
-- The template ships as a compiled binary; `build-template.ps1` requires Windows and the .NET Framework 4.x `csc.exe`.
-
-## Layout
-
-```
-index.js                     host half: trainer_factory tool + state route
-client.js                    web half: sidebar panel
-native/                      native kernel (win32, scanner, pointermap, writer,
-                             structdiff, inject, chainlock, entryhook, reapply)
-native/generators/           spec normalization + .ct / .lua / .exe generators
-native/assets/               trainer EXE template + its C# source
-docs/                        design notes, verification logs, gotchas
-```
+- The standalone EXE runtime covers read/write/lock features and static code patches; conditional code injection is expressed in the generated `.ct` / `.lua` (Auto Assemble), not in the EXE.
+- `hook` is x64-only, assumes `rcx` as the first-argument register, and requires a `prologue` that ends on an instruction boundary.
+- `patchAob` needs a signature that is stable for the target build.
+- The EXE template must be built once on Windows with the .NET Framework compiler.
 
 ## License
 

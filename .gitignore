@@ -5,4 +5,3 @@ build/
 .tmp-exe/
 *.tfcfg
 *.exe
-!native/assets/trainer-template.exe

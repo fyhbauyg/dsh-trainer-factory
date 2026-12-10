@@ -294,7 +294,7 @@ const PARAMETERS = {
     imageName: {
       type: 'string',
       description:
-        'Process image name to watch for a new pid, e.g. "gtutorial-x86_64.exe". Used by reapply.',
+        'Process image name to watch for a new pid, e.g. "SampleGame.exe". Used by reapply.',
     },
     pollMs: {
       type: 'integer',
@@ -2807,7 +2807,7 @@ async function runHookNative(settings, input, modules) {
 // ---- action=reapply（进程换代后自动重打补丁，CE auto-run-script-on-open）----
 async function runReapplyNative(settings, input, modules) {
   const imageName = typeof input.imageName === 'string' ? input.imageName.trim() : ''
-  if (imageName === '') return nativeFailure('reapply', 'reapply', 'imageName_required（例如 gtutorial-x86_64.exe）')
+  if (imageName === '') return nativeFailure('reapply', 'reapply', 'imageName_required（例如 SampleGame.exe）')
 
   const hookSpec = {
     entry: typeof input.entry === 'string' ? input.entry : '',

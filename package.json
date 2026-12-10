@@ -31,8 +31,7 @@
     "docs",
     "icon.svg",
     "native",
-    "assets",
-    "native/assets/trainer-template.exe"
+    "assets"
   ],
   "dependencies": {
     "koffi": "3.5.0"

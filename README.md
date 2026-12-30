@@ -61,7 +61,9 @@ The bundle ships a self-updater for `fyhbauyg/dsh-trainer-factory` (`main` branc
   `~/.dsh/trainer-factory-updates/backups/<from>-to-<to>-<time>/`, then overlays the plugin tree while
   leaving `node_modules/` and `.git/` untouched. `force: true` reinstalls the same version.
 - The sidebar panel has **Check for updates** / **Update now** buttons calling
-  `POST /trainer-factory-update`.
+  `POST /trainer-factory-update`, and a **Clean artifacts** button in the Artifacts card calling
+  `POST /trainer-factory-clean` (deletes every `.ct` / `.lua` / `.exe` under `<engineDir>/build`,
+  the same set the panel counts; specs, scripts, configs, logs and other files are untouched).
 - Bundle config: `updateRepo` (default `fyhbauyg/dsh-trainer-factory`), `updateBranch` (default `main`),
   `autoCheckUpdates` (default `true`, one non-blocking check at plugin start), `updateBackupDir`
   (default `~/.dsh/trainer-factory-updates/backups`).

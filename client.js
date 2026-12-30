@@ -21,6 +21,7 @@ window.__ModuleLoader__.load({
     var PKG_NAME = 'dsh-trainer-factory'
     var STATE_ROUTE = '/trainer-factory-state'
     var UPDATE_ROUTE = '/trainer-factory-update'
+    var CLEAN_ROUTE = '/trainer-factory-clean'
     var PANEL_ID = 'trainer-factory-panel'
     var inject = ['slots', 'locale']
 
@@ -65,6 +66,10 @@ window.__ModuleLoader__.load({
         'panel.updateInstall': 'Update now',
         'panel.updateWorking': 'Working…',
         'panel.updateFailed': 'Update failed:',
+        'panel.clean': 'Clean artifacts',
+        'panel.cleaning': 'Cleaning…',
+        'panel.cleanDone': 'Removed {n} artifacts, freed {size}.',
+        'panel.cleanFailed': 'Clean failed:',
       },
       zh: {
         'panel.title': '训练器工厂',
@@ -106,6 +111,10 @@ window.__ModuleLoader__.load({
         'panel.updateInstall': '在线更新',
         'panel.updateWorking': '处理中…',
         'panel.updateFailed': '更新失败：',
+        'panel.clean': '一键清理',
+        'panel.cleaning': '清理中…',
+        'panel.cleanDone': '已清理 {n} 个产物，释放 {size}。',
+        'panel.cleanFailed': '清理失败：',
       },
     }
 
@@ -276,6 +285,9 @@ window.__ModuleLoader__.load({
       var updateState = React.useState({ busy: false, message: '' })
       var updateView = updateState[0]
       var setUpdate = updateState[1]
+      var cleanState = React.useState({ busy: false, message: '' })
+      var cleanView = cleanState[0]
+      var setClean = cleanState[1]
 
       var load = React.useCallback(function (signal) {
         setView({ status: 'loading' })
@@ -379,6 +391,48 @@ window.__ModuleLoader__.load({
           })
       }, [load, t])
 
+      var runClean = React.useCallback(function () {
+        if (typeof fetch !== 'function') {
+          setClean({ busy: false, message: t('panel.cleanFailed') + ' fetch unavailable' })
+          return
+        }
+        setClean({ busy: true, message: '' })
+        fetch(CLEAN_ROUTE, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: '{}',
+        })
+          .then(function (response) {
+            return response.json().then(function (payload) {
+              return { ok: response.ok, payload: payload }
+            })
+          })
+          .then(function (result) {
+            if (!mounted.current) return
+            var payload = result.payload || {}
+            if (!result.ok || payload.status !== 'ok') {
+              var detail = ''
+              if (payload.failures && payload.failures[0]) detail = payload.failures[0].message
+              else if (payload.errors && payload.errors[0]) detail = payload.errors[0].message
+              else detail = 'HTTP error'
+              setClean({ busy: false, message: t('panel.cleanFailed') + ' ' + detail })
+            } else {
+              setClean({
+                busy: false,
+                message: fill(t('panel.cleanDone'), {
+                  n: payload.removed || 0,
+                  size: formatBytes(payload.freedBytes || 0),
+                }),
+              })
+            }
+            load()
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setClean({ busy: false, message: t('panel.cleanFailed') + ' ' + String((error && error.message) || error) })
+          })
+      }, [load, t])
+
       var data = view.status === 'ok' ? view.data : null
 
       return h('div', { className: 'tf-panel' },
@@ -448,7 +502,16 @@ window.__ModuleLoader__.load({
 
         data
           ? h(Card, { title: t('panel.artifacts'), count: data.artifacts ? data.artifacts.count : 0 },
-            h(ArtifactRows, { t: t, artifacts: data.artifacts }))
+            h(ArtifactRows, { t: t, artifacts: data.artifacts }),
+            h('div', { className: 'tf-actions' },
+              h('button', {
+                type: 'button',
+                className: 'tf-btn',
+                disabled: cleanView.busy || !(data.artifacts && data.artifacts.count > 0),
+                onClick: function () { runClean() },
+              }, cleanView.busy ? t('panel.cleaning') : t('panel.clean')),
+            ),
+            cleanView.message ? h('p', { className: 'tf-note' }, cleanView.message) : null)
           : null,
 
         data

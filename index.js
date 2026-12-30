@@ -53,6 +53,8 @@ const VALUE_TYPES = ['byte', '2bytes', '4bytes', '8bytes', 'float', 'double']
 const STATE_ROUTE = '/trainer-factory-state'
 /** POST route the Client panel uses to check for or install a plugin update. */
 const UPDATE_ROUTE = '/trainer-factory-update'
+/** POST route the Client panel uses to clean generated artifacts under <engineDir>/build. */
+const CLEAN_ROUTE = '/trainer-factory-clean'
 /** Bounds for the panel snapshot: one answer stays small enough to render. */
 const STATE_BOUNDS = { specs: 50, artifacts: 30, scanned: 400, sections: 16, depth: 4, chains: 5 }
 
@@ -1590,6 +1592,97 @@ async function handleUpdateRequest(req, res, updateManager) {
   respond(busy ? 409 : 200, result)
 }
 
+/** Artifact extensions the panel lists; a clean removes exactly these files under <engineDir>/build. */
+const CLEAN_EXTENSIONS = new Set(['.ct', '.lua', '.exe'])
+const CLEAN_BOUNDS = { files: 5000, depth: 8 }
+
+/**
+ * Delete generated .ct/.lua/.exe files under <engineDir>/build, matching the
+ * panel's artifact definition. Specs, scripts, configs, logs and every file
+ * outside that list stay in place; symlinks are never followed or removed.
+ */
+async function cleanArtifacts(settings) {
+  const root = path.join(settings.engineDir, 'build')
+  const removed = []
+  const failures = []
+  let freedBytes = 0
+  let truncated = false
+  const walk = async (dir, depth) => {
+    let entries
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true })
+    } catch (error) {
+      if (error && error.code === 'ENOENT') return
+      failures.push({ path: displayPath(settings.workspaceDir, dir), message: describeError(error) })
+      return
+    }
+    for (const entry of entries) {
+      if (removed.length >= CLEAN_BOUNDS.files) {
+        truncated = true
+        return
+      }
+      const full = path.join(dir, entry.name)
+      if (entry.isSymbolicLink()) continue
+      if (entry.isDirectory()) {
+        if (depth + 1 > CLEAN_BOUNDS.depth) {
+          truncated = true
+          continue
+        }
+        await walk(full, depth + 1)
+        continue
+      }
+      if (!entry.isFile()) continue
+      if (!CLEAN_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue
+      let size = 0
+      try {
+        size = (await fsp.stat(full)).size
+      } catch {
+        /* an unreadable size does not block the removal */
+      }
+      try {
+        await fsp.unlink(full)
+        removed.push(displayPath(settings.workspaceDir, full))
+        freedBytes += size
+      } catch (error) {
+        failures.push({ path: displayPath(settings.workspaceDir, full), message: describeError(error) })
+      }
+    }
+  }
+  await walk(root, 0)
+  return {
+    status: failures.length === 0 ? 'ok' : 'error',
+    action: 'clean',
+    dir: displayPath(settings.workspaceDir, root),
+    removed: removed.length,
+    freedBytes,
+    removedPaths: removed.slice(0, 50),
+    failures: failures.slice(0, 20),
+    truncated,
+    ...(failures.length > 20 ? { failuresOmitted: failures.length - 20 } : {}),
+    ...(failures.length > 0 ? { errors: [{ path: 'clean', message: 'clean_failed_' + failures.length }] } : {}),
+    ...(removed.length > 0 ? { warning: 'clean deletes generated artifacts permanently; regenerate with trainer_factory action=generate' } : {}),
+  }
+}
+
+/** Answer the panel's POST clean request. */
+async function handleCleanRequest(req, res, settings) {
+  const respond = (code, payload) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(payload))
+  }
+  if (req.method !== 'POST') {
+    res.writeHead(405, { allow: 'POST' })
+    res.end()
+    return
+  }
+  if (typeof req.resume === 'function') req.resume()
+  try {
+    respond(200, await cleanArtifacts(settings))
+  } catch (error) {
+    respond(500, { status: 'error', action: 'clean', errors: [{ path: 'clean', message: describeError(error) }] })
+  }
+}
+
 /** Register the state route for the lifetime of this plugin row. */
 function registerStateRoute(ctx, settings, updateManager) {
   if (!ctx || typeof ctx.inject !== 'function') return undefined
@@ -1624,6 +1717,19 @@ function registerStateRoute(ctx, settings, updateManager) {
         })
       },
     })
+    const disposeCleanRoute = server.register({
+      kind: 'exact',
+      path: CLEAN_ROUTE,
+      handler: (req, res) => {
+        handleCleanRequest(req, res, settings).catch(() => {
+          try {
+            res.end()
+          } catch {
+            /* the response is already gone */
+          }
+        })
+      },
+    })
     return () => {
       try {
         disposeStateRoute()
@@ -1632,6 +1738,11 @@ function registerStateRoute(ctx, settings, updateManager) {
       }
       try {
         disposeUpdateRoute()
+      } catch {
+        /* the route is already gone */
+      }
+      try {
+        disposeCleanRoute()
       } catch {
         /* the route is already gone */
       }

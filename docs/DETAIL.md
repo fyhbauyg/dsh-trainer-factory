@@ -455,3 +455,10 @@ record an earlier, incorrect reading; the profile alias is not the loader id.
   and every overwritten file is backed up to `~/.dsh/trainer-factory-updates/backups/`. `node_modules`
   and `.git` are never overwritten. Installing an update reports `restartRequired: true`; the running
   Host keeps the previous module generation until DSH restarts.
+- **One-click artifact cleanup (1.2.1).** The Artifacts card gains a **Clean artifacts** button backed
+  by `POST /trainer-factory-clean` (`cleanArtifacts` in `index.js`). It removes every `.ct`, `.lua`
+  and `.exe` under `<engineDir>/build` — exactly the set `listArtifacts` counts in the panel — and
+  returns `removed`, `freedBytes`, `removedPaths` (first 50), `failures` and `truncated`; symlinks
+  are never followed or removed, the walk is bounded (5000 files / depth 8), and specs, scripts,
+  `.tfcfg`, `.cs`, logs and scan data stay in place. The panel disables the button when the artifact
+  count is 0 and shows the removed count / freed size after the POST.

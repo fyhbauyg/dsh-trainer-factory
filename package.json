@@ -1,6 +1,6 @@
 {
   "name": "dsh-trainer-factory",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": false,
   "description": "Agent tool, sidebar panel and self-updater that generate Cheat Engine trainer artifacts from a Trainer Spec JSON.",
   "type": "module",

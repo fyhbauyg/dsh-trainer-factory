@@ -225,9 +225,11 @@ and row separators), and `--ds-font-family-code`. Border colors fall back to `tr
 renamed token makes a border disappear rather than pin it to a fixed grey; no literal color is used
 for a container or a control. The bundle loads no external script or stylesheet.
 
-The Client module registers with `id` and `name` both set to the package name
-`@local/dsh-trainer-factory`, because the module loader keys factories by that id and the bundle row
-asks for exactly it. A flag guarded test hook remains: when a page sets
+The Client module registers with `id` and `name` both set to the package's own manifest name
+`dsh-trainer-factory` (the `name` field in `package.json`), because the module loader keys
+factories by that id and the bundle row asks for exactly it. `@local/dsh-trainer-factory` is only
+the profile's dependency alias / install directory name under `node_modules`; it is not the
+registration id. A flag guarded test hook remains: when a page sets
 `window.__TRAINER_FACTORY_DEV__ = true` before the module loads, the exports also carry `__dev` with
 the view pieces a local harness renders; without that flag the module surface is only
 `name`/`inject`/`apply`.
@@ -414,3 +416,42 @@ separately (`…writers.7FF710A78DC0.pointer-scan.json` vs `…writers.7FF710A77
 **Restart required:** the running DSH still serves the previous module generation. Measured on this machine (2026-12-10, host on port 3824): the host Cordis `Tool.listTools` snapshot still shows the `mode` enum as `exact, unknown-initial, snapshot-pair, chains, map` — no `writers` — and none of the `maxLevels`/`offsetWindow`/`timeoutMs`/`maxHits`/`breakpointSize`/`anchor` parameters, while `GET /trainer-factory-state` answers (it reads workspace files, so it even shows a `writer-anchored` stage from a saved document). So the tool definitions, the new writers parameters, and the three earlier actions take effect only after DSH restarts and reloads this plugin row. Until then, calls reach the pre-repair code. The sidebar panel needs that restart too: `dsh.client` and `client.js` are new, and the host route only exists once the reloaded `index.js` runs.
 
 Not verified: the rendered Plugin Manager row (title, description, detail page, icon) in English and Chinese, and the rendered sidebar panel itself — including whether the sidebar entry and panel mount after a restart. The browser lane cannot reach the DSH host (`WCU_POLICY_DENIED`) and the Client inspect providers time out (`Service.listService`, `Slots.listSubTree` both timed out twice), and this session cannot restart the host that runs it, so a human has to restart DSH, confirm the console has no `no registered factory for "@local/dsh-trainer-factory"`, open the panel, and capture the light/dark screenshots. The resources themselves are byte-identical to this checkout.
+
+**2026-12-15 — page sync fix (DSH 0.3.0-rc.1):** the page reported
+`client-modules: could not load "dsh-trainer-factory": plugins/??dsh-trainer-factory/client.js&rev=…: loaded without registering "dsh-trainer-factory" via __ModuleLoader__.load`.
+The running Host derives the row id from `package.json`'s `name` (`dsh-trainer-factory`), while
+`client.js` still registered `@local/dsh-trainer-factory`. The registration `id` and `PKG_NAME` were
+restored to `dsh-trainer-factory`. Verified live without a restart: the Host served the new bundle
+at revision `29b77a71a443` with `id: 'dsh-trainer-factory'`, and the Client `Slots.listSubTree`
+showed active occupants `dsh-trainer-factory` → `trainer-factory-panel` in both `sidebar.panellist`
+and `main`. The historical notes above that name `@local/dsh-trainer-factory` as the registration id
+record an earlier, incorrect reading; the profile alias is not the loader id.
+
+**2026-12-30 — profile link repair, `.dsh` engine home, online update (plugin 1.2.0):**
+
+- **Profile link / package name.** DSH resolves a profile bundle by the dependency key in
+  `C:/Users/congge/.dsh/profiles/desktop/package.json`, then loads the bundle patch row by the plugin
+  `name` from that profile's `node_modules`. The old `@local/dsh-trainer-factory` alias and the broken
+  `node_modules/@local/dsh-trainer-factory` symlink (pointing at the pre-reorg
+  `Documents/dsh/dsh-trainer-factory`) made both steps fail with
+  `dsh: cannot resolve profile bundle "@local/dsh-trainer-factory" …`. The profile dependency key,
+  `dsh.profile.bundles` entry and `pnpm-lock.yaml` importer are now `dsh-trainer-factory`, linked to
+  `C:/Users/congge/Documents/dsh/projects/dsh-trainer-factory`, and
+  `node_modules/dsh-trainer-factory` is a symlink to that directory. `package.json` `name`,
+  `cordis.patch.yml` row `name` and `client.js` registration id are all `dsh-trainer-factory`.
+- **Engine home.** The Python engine tree (`tools/generate.py`, `tools/check.py`, `generators/`,
+  `specs/`, `build/`) moved from `Documents/dsh/projects/trainer-factory` to
+  `~/.dsh/trainer-factory` (`DSH_HOME/trainer-factory` when `DSH_HOME` is set). `engineDir` still
+  accepts a bundle config override (`~` expands to the user home; relative values resolve against
+  the workspace). `findSpecPath` accepts specs inside either the workspace or the engine tree, and
+  the default `out` for `generate` is now `<engineDir>/build` (the resolved output must stay inside
+  the workspace or the engine tree).
+- **Online update.** New `update.js` module (built-in `zlib` tar.gz extraction, no external `tar`):
+  `trainer_factory_update` tool (`mode=check|install`, `force`), `POST /trainer-factory-update`
+  route, sidebar panel **Check for updates / Update now** buttons, and a non-blocking
+  `autoCheckUpdates` startup check (default on). Remote source is
+  `https://raw.githubusercontent.com/fyhbauyg/dsh-trainer-factory/main/package.json` and the branch
+  tarball from codeload; the download is validated (package name, DSH bundle patch, required files)
+  and every overwritten file is backed up to `~/.dsh/trainer-factory-updates/backups/`. `node_modules`
+  and `.git` are never overwritten. Installing an update reports `restartRequired: true`; the running
+  Host keeps the previous module generation until DSH restarts.

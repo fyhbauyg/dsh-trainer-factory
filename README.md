@@ -28,6 +28,12 @@ Memory access goes through [koffi](https://koffi.dev/) FFI into `kernel32` / `us
 
 3. Restart DSH (or reload plugins). The tool `trainer_factory` appears in the model tool list and a *Trainer Factory* panel appears in the sidebar.
 
+The Python engine tree (`tools/generate.py`, `tools/check.py`, `generators/`, `specs/`, `build/`) now
+lives under the Harness home by default: `~/.dsh/trainer-factory` (`%USERPROFILE%\.dsh\trainer-factory`
+on Windows). Override it with the bundle config `engineDir` (relative values resolve against the
+workspace; `~` is expanded) or keep the default `DSH_HOME/trainer-factory`. Generated artifacts default
+to `<engineDir>/build`; specs are resolved from the workspace and `<engineDir>/specs`.
+
 Verify the install:
 
 ```
@@ -44,6 +50,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native/assets/build-template
 ```
 
 That produces `native/assets/trainer-template.exe`. Without it, `generate format=exe` reports the missing template and everything else keeps working.
+
+## Online update
+
+The bundle ships a self-updater for `fyhbauyg/dsh-trainer-factory` (`main` branch by default):
+
+- Agent tool `trainer_factory_update({ mode: 'check' })` compares the installed `package.json` version
+  with the remote manifest and downloads nothing else; `mode: 'install'` downloads the branch tarball,
+  validates the DSH bundle manifest, backs up every overwritten file under
+  `~/.dsh/trainer-factory-updates/backups/<from>-to-<to>-<time>/`, then overlays the plugin tree while
+  leaving `node_modules/` and `.git/` untouched. `force: true` reinstalls the same version.
+- The sidebar panel has **Check for updates** / **Update now** buttons calling
+  `POST /trainer-factory-update`.
+- Bundle config: `updateRepo` (default `fyhbauyg/dsh-trainer-factory`), `updateBranch` (default `main`),
+  `autoCheckUpdates` (default `true`, one non-blocking check at plugin start), `updateBackupDir`
+  (default `~/.dsh/trainer-factory-updates/backups`).
+
+An installed update takes effect after DSH restarts (the running Host keeps the previous module
+generation). Update history is appended to `~/.dsh/trainer-factory-updates/history.json` (last 20 runs).
 
 ## Tool actions
 

@@ -14,6 +14,7 @@
  */
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -31,6 +32,8 @@ for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execF
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const FIX = path.join(HERE, 'generators', '__fixtures__')
+const ENGINE = process.env.TF_ENGINE_DIR
+  || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'trainer-factory')
 
 const { pyFloatRepr } = await import('./generators/radix.js')
 const { hexBytes } = await import('./generators/pyfmt.js')
@@ -229,7 +232,7 @@ check('C ct/lua 全量 diff=0', genOk === GEN_STEMS.length * 2, `${genOk}/${GEN_
   const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
   const { openProcess, listProcesses } = await import('./win32.js')
-  const mockExe = path.join(HERE, '..', '..', 'trainer-factory', 'build', 'out', 'MockGame.exe')
+  const mockExe = path.join(ENGINE, 'build', 'out', 'MockGame.exe')
   const stateFile = path.join(HERE, 'generators', '__fixtures__', '..', '.tmp-exe', 't66-state.json')
   const findMock = () => (listProcesses().data || [])
     .find((p) => String(p.name).toLowerCase() === 'mockgame.exe')

@@ -12,15 +12,23 @@
  * `execute(args, exec)`) and returns the exact disposer. The definition is
  * built literally here, so the bundle needs no dependency on `dsh-tools`.
  *
- * @module @local/dsh-trainer-factory
+ * @module dsh-trainer-factory
  */
 
 // default 导入（不是 namespace）：测试要能把 spawn/exec 打成抛错桩证明零子进程
 import childProcess from 'node:child_process'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import {
+  DEFAULT_UPDATE_BRANCH,
+  DEFAULT_UPDATE_REPO,
+  checkUpdate,
+  installUpdate,
+  readManifest,
+} from './update.js'
 
 /** Package directory of this bundle: config paths resolve relative to it. */
 const PACKAGE_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -43,6 +51,8 @@ const VALUE_TYPES = ['byte', '2bytes', '4bytes', '8bytes', 'float', 'double']
 
 /** Read-only route the Client panel polls for workspace state. */
 const STATE_ROUTE = '/trainer-factory-state'
+/** POST route the Client panel uses to check for or install a plugin update. */
+const UPDATE_ROUTE = '/trainer-factory-update'
 /** Bounds for the panel snapshot: one answer stays small enough to render. */
 const STATE_BOUNDS = { specs: 50, artifacts: 30, scanned: 400, sections: 16, depth: 4, chains: 5 }
 
@@ -68,8 +78,8 @@ const TOOL_DESCRIPTION =
   'Generate Cheat Engine trainer artifacts from a Trainer Spec JSON, run the engine self-check, emit '
   + 'a starter spec skeleton, scan pointer chains, compare two instances field by field, or validate '
   + 'a code-inject fragment. Constraints first: the spec must be strict JSON (no 0x numeric literals, '
-  + 'no comments); every write stays inside the workspace; check deletes every *.ct and *.lua under '
-  + 'trainer-factory/build before regenerating; exe output needs Windows and the .NET Framework csc '
+  + 'no comments); every write stays inside the workspace or the engine tree; check deletes every '
+  + '*.ct and *.lua under <engineDir>/build before regenerating; exe output needs Windows and the .NET Framework csc '
   + 'compiler; scan and struct-diff attach read-only to a running process. Returns bounded status, '
   + 'artifact paths, and field-path errors.'
 
@@ -87,7 +97,8 @@ const PARAMETERS = {
       type: 'string',
       description:
         'Trainer Spec JSON: workspace-relative path or bare name the engine resolves under '
-        + 'trainer-factory/specs/; absolute paths and ".." segments are rejected. Max 512 '
+        + '<engineDir>/specs/ (engineDir defaults to ~/.dsh/trainer-factory); absolute paths and '
+        + '".." segments are rejected. Max 512 '
         + 'characters. Required, used by generate.',
     },
     format: {
@@ -98,10 +109,10 @@ const PARAMETERS = {
     },
     out: {
       type: 'string',
-      default: 'trainer-factory/build',
       description:
-        'Workspace-relative output directory, created when missing; same-name artifacts are '
-        + 'overwritten. Used by generate.',
+        'Output directory, created when missing; relative paths resolve against the workspace, the '
+        + 'default is <engineDir>/build, and the resolved path must stay inside the workspace or the '
+        + 'engine tree. Same-name artifacts are overwritten. Used by generate.',
     },
     path: {
       type: 'string',
@@ -544,6 +555,11 @@ function isInside(workspaceDir, target) {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))
 }
 
+/** True when `target` is inside at least one of the roots. */
+function isInsideAny(roots, target) {
+  return roots.some((root) => isInside(root, target))
+}
+
 /** Workspace-relative POSIX path when inside the workspace, else absolute. */
 function displayPath(workspaceDir, target) {
   const rel = path.relative(workspaceDir, target)
@@ -558,10 +574,24 @@ function resolveFrom(workspaceDir, value) {
   return path.isAbsolute(value) ? path.normalize(value) : path.resolve(workspaceDir, value)
 }
 
+/** The Harness home: DSH_HOME when set, otherwise ~/.dsh. */
+function dshHomeDir() {
+  const raw = process.env.DSH_HOME
+  return typeof raw === 'string' && raw.trim() !== '' ? path.resolve(raw.trim()) : path.join(os.homedir(), '.dsh')
+}
+
+/** Expand a leading `~` path segment against the user home. */
+function expandHomeValue(value) {
+  if (value === '~') return os.homedir()
+  if (value.startsWith('~/') || value.startsWith('~\\')) return path.join(os.homedir(), value.slice(2))
+  return value
+}
+
 /** Resolve a configured path: relative values resolve against `baseDir`. */
 function resolveConfigPath(baseDir, value, fallback) {
   if (typeof value !== 'string' || value.trim() === '') return fallback
-  return path.isAbsolute(value) ? path.normalize(value) : path.resolve(baseDir, value)
+  const expanded = expandHomeValue(value.trim())
+  return path.isAbsolute(expanded) ? path.normalize(expanded) : path.resolve(baseDir, expanded)
 }
 
 async function statFile(target) {
@@ -585,7 +615,7 @@ async function findSpecPath(settings, specArg) {
     path.join(settings.engineDir, specArg),
   ]
   for (const candidate of candidates) {
-    if (!isInside(settings.workspaceDir, candidate)) continue
+    if (!isInsideAny([settings.workspaceDir, settings.engineDir], candidate)) continue
     if (await statFile(candidate)) return candidate
   }
   return ''
@@ -597,13 +627,15 @@ async function findSpecPath(settings, specArg) {
 
 function normalizeSettings(config) {
   const raw = config !== null && typeof config === 'object' ? config : {}
+  const dshHome = dshHomeDir()
   const workspaceDir = resolveConfigPath(PACKAGE_DIR, raw.workspaceDir, path.resolve(PACKAGE_DIR, '..'))
-  const engineDir = resolveConfigPath(workspaceDir, raw.engineDir, path.join(workspaceDir, 'trainer-factory'))
+  const engineDir = resolveConfigPath(workspaceDir, raw.engineDir, path.join(dshHome, 'trainer-factory'))
   const timeoutRaw = Number(raw.timeoutMs)
   const timeoutMs = Number.isFinite(timeoutRaw) && timeoutRaw > 0
     ? Math.min(Math.max(Math.trunc(timeoutRaw), 1000), 600000)
     : 120000
   return {
+    dshHome,
     workspaceDir,
     engineDir,
     python: typeof raw.python === 'string' && raw.python.trim() !== '' ? raw.python.trim() : 'python',
@@ -614,6 +646,20 @@ function normalizeSettings(config) {
     cscPath:
       typeof raw.cscPath === 'string' && raw.cscPath.trim() !== '' ? raw.cscPath.trim() : DEFAULT_CSC,
     timeoutMs,
+    updateRepo:
+      typeof raw.updateRepo === 'string' && raw.updateRepo.trim() !== ''
+        ? raw.updateRepo.trim()
+        : DEFAULT_UPDATE_REPO,
+    updateBranch:
+      typeof raw.updateBranch === 'string' && raw.updateBranch.trim() !== ''
+        ? raw.updateBranch.trim()
+        : DEFAULT_UPDATE_BRANCH,
+    autoCheckUpdates: raw.autoCheckUpdates !== false,
+    updateBackupDir: resolveConfigPath(
+      dshHome,
+      raw.updateBackupDir,
+      path.join(dshHome, 'trainer-factory-updates', 'backups'),
+    ),
   }
 }
 
@@ -840,9 +886,9 @@ async function runGenerate(settings, input, exec) {
 
   const outArg = typeof input.out === 'string' && input.out.trim() !== ''
     ? input.out.trim()
-    : 'trainer-factory/build'
+    : path.join(settings.engineDir, 'build')
   const outDir = resolveFrom(settings.workspaceDir, outArg)
-  if (!isInside(settings.workspaceDir, outDir)) {
+  if (!isInsideAny([settings.workspaceDir, settings.engineDir], outDir)) {
     return failure('generate', 'out', 'outside_workspace')
   }
 
@@ -1392,11 +1438,85 @@ async function readLatestScan(settings) {
   return summary
 }
 
+/** Version of the installed package, read fresh so an online update is reflected immediately. */
+function currentPackageVersion() {
+  const manifest = readManifest(PACKAGE_DIR)
+  return manifest && typeof manifest.version === 'string' ? manifest.version : '0.0.0'
+}
+
+/** Shared update state and the single-flight runner behind the tool, route and panel. */
+function createUpdateManager(settings) {
+  const state = {
+    status: 'idle',
+    currentVersion: currentPackageVersion(),
+    latestVersion: null,
+    updateAvailable: false,
+    localNewer: false,
+    checkedAt: null,
+    error: null,
+  }
+  const options = {
+    packageDir: PACKAGE_DIR,
+    repo: settings.updateRepo,
+    branch: settings.updateBranch,
+    backupRoot: settings.updateBackupDir,
+    timeoutMs: Math.min(settings.timeoutMs, 30000),
+  }
+  let queue = Promise.resolve()
+  const remember = (result) => {
+    state.currentVersion = currentPackageVersion()
+    if (result && result.status === 'ok') {
+      state.latestVersion = typeof result.latestVersion === 'string' ? result.latestVersion : state.latestVersion
+      state.updateAvailable = result.updateAvailable === true
+      state.localNewer = result.localNewer === true
+      state.checkedAt = typeof result.checkedAt === 'string' ? result.checkedAt : new Date().toISOString()
+      state.error = null
+      state.status = result.updated === true
+        ? 'updated'
+        : result.updateAvailable === true
+          ? 'available'
+          : result.localNewer === true
+            ? 'local-newer'
+            : 'up-to-date'
+    } else {
+      state.status = 'error'
+      state.error = result && Array.isArray(result.errors) && result.errors[0]
+        ? String(result.errors[0].message)
+        : 'update_failed'
+    }
+    return result
+  }
+  const run = (args) => {
+    const input = args !== null && typeof args === 'object' ? args : {}
+    const mode = input.mode === 'install' ? 'install' : 'check'
+    const force = input.force === true
+    /* Serialize update work: a manual check/install waits for the startup check
+     * instead of failing with a busy error, and an install never overlaps a check. */
+    const task = queue.then(async () => {
+      try {
+        if (mode === 'install') return remember(await installUpdate({ ...options, force }))
+        const result = await checkUpdate(options)
+        return remember({ status: 'ok', mode: 'check', ...result })
+      } catch (error) {
+        return remember({ status: 'error', mode, errors: [{ path: 'update', message: describeError(error) }] })
+      }
+    })
+    queue = task.catch(() => {})
+    return task
+  }
+  return {
+    run,
+    check: () => run({ mode: 'check' }),
+    snapshot: () => ({ ...state, currentVersion: currentPackageVersion() }),
+  }
+}
+
 /** One snapshot of the real workspace state for the sidebar panel. */
-async function collectState(settings) {
+async function collectState(settings, updateManager) {
   return {
     ok: true,
     generatedAt: new Date().toISOString(),
+    version: currentPackageVersion(),
     workspace: settings.workspaceDir,
     engineDir: settings.engineDir,
     enginePresent: (await statFile(path.join(settings.engineDir, 'tools', 'generate.py'))) !== null,
@@ -1404,11 +1524,12 @@ async function collectState(settings) {
     artifacts: await listArtifacts(settings),
     check: await readCheckSummary(settings),
     scan: await readLatestScan(settings),
+    update: updateManager ? updateManager.snapshot() : null,
   }
 }
 
 /** Answer the panel's GET request; read-only, never throws. */
-async function handleStateRequest(req, res, settings) {
+async function handleStateRequest(req, res, settings, updateManager) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { allow: 'GET, HEAD' })
     res.end()
@@ -1416,7 +1537,7 @@ async function handleStateRequest(req, res, settings) {
   }
   let body
   try {
-    body = JSON.stringify(await collectState(settings))
+    body = JSON.stringify(await collectState(settings, updateManager))
   } catch (error) {
     body = JSON.stringify({
       ok: false,
@@ -1428,19 +1549,73 @@ async function handleStateRequest(req, res, settings) {
   res.end(req.method === 'HEAD' ? undefined : body)
 }
 
+/** Answer the panel's POST update request (`mode=check|install`). */
+async function handleUpdateRequest(req, res, updateManager) {
+  const respond = (code, payload) => {
+    res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
+    res.end(JSON.stringify(payload))
+  }
+  if (req.method !== 'POST') {
+    res.writeHead(405, { allow: 'POST' })
+    res.end()
+    return
+  }
+  let raw = ''
+  try {
+    for await (const chunk of req) {
+      raw += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk)
+      if (raw.length > 8192) throw new Error('body_too_large')
+    }
+  } catch (error) {
+    respond(400, { status: 'error', errors: [{ path: 'request', message: describeError(error) }] })
+    return
+  }
+  let input = {}
+  if (raw.trim() !== '') {
+    try {
+      const parsed = JSON.parse(raw)
+      input = parsed !== null && typeof parsed === 'object' ? parsed : {}
+    } catch {
+      respond(400, { status: 'error', errors: [{ path: 'request', message: 'invalid_json' }] })
+      return
+    }
+  }
+  if (!updateManager) {
+    respond(503, { status: 'error', errors: [{ path: 'update', message: 'updater_unavailable' }] })
+    return
+  }
+  const result = await updateManager.run(input)
+  const busy = result && Array.isArray(result.errors) && result.errors[0]
+    && result.errors[0].message === 'update_in_progress'
+  respond(busy ? 409 : 200, result)
+}
+
 /** Register the state route for the lifetime of this plugin row. */
-function registerStateRoute(ctx, settings) {
+function registerStateRoute(ctx, settings, updateManager) {
   if (!ctx || typeof ctx.inject !== 'function') return undefined
   const disposeInjection = ctx.inject(['webServer'], (scope) => {
     const server = scope && typeof scope.get === 'function'
       ? (scope.webServer ?? scope.get('webServer'))
       : scope && scope.webServer
     if (!server || typeof server.register !== 'function') return undefined
-    const disposeRoute = server.register({
+    const disposeStateRoute = server.register({
       kind: 'exact',
       path: STATE_ROUTE,
       handler: (req, res) => {
-        handleStateRequest(req, res, settings).catch(() => {
+        handleStateRequest(req, res, settings, updateManager).catch(() => {
+          try {
+            res.end()
+          } catch {
+            /* the response is already gone */
+          }
+        })
+      },
+    })
+    const disposeUpdateRoute = server.register({
+      kind: 'exact',
+      path: UPDATE_ROUTE,
+      handler: (req, res) => {
+        handleUpdateRequest(req, res, updateManager).catch(() => {
           try {
             res.end()
           } catch {
@@ -1451,7 +1626,12 @@ function registerStateRoute(ctx, settings) {
     })
     return () => {
       try {
-        disposeRoute()
+        disposeStateRoute()
+      } catch {
+        /* the route is already gone */
+      }
+      try {
+        disposeUpdateRoute()
       } catch {
         /* the route is already gone */
       }
@@ -2113,9 +2293,13 @@ async function runGenerateNative(settings, input, modules) {
 
   const format = typeof input.format === 'string' && input.format !== '' ? input.format : 'all'
   if (!FORMATS.includes(format)) return failure('generate', 'format', 'invalid_format')
-  const outArg = typeof input.out === 'string' && input.out.trim() !== '' ? input.out.trim() : 'trainer-factory/build'
+  const outArg = typeof input.out === 'string' && input.out.trim() !== ''
+    ? input.out.trim()
+    : path.join(settings.engineDir, 'build')
   const outDir = resolveFrom(settings.workspaceDir, outArg)
-  if (!isInside(settings.workspaceDir, outDir)) return failure('generate', 'out', 'outside_workspace')
+  if (!isInsideAny([settings.workspaceDir, settings.engineDir], outDir)) {
+    return failure('generate', 'out', 'outside_workspace')
+  }
 
   let raw
   try {
@@ -2148,7 +2332,9 @@ async function runGenerateNative(settings, input, modules) {
       const ctPath = path.join(outDir, `${stem}.ct`)
       await fsp.writeFile(ctPath, ctText, 'utf8')
       artifacts.push({ format: 'ct', path: displayPath(settings.workspaceDir, ctPath), bytes: Buffer.byteLength(ctText) })
-      const luaText = modules.lua.generateLua(spec)
+      const luaText = modules.lua.generateLua(spec, {
+        templatePath: path.join(settings.engineDir, 'generators', 'lua', 'templates', 'runtime.lua'),
+      })
       const luaPath = path.join(outDir, `${stem}.lua`)
       await fsp.writeFile(luaPath, luaText, 'utf8')
       artifacts.push({ format: 'lua', path: displayPath(settings.workspaceDir, luaPath), bytes: Buffer.byteLength(luaText) })
@@ -3168,23 +3354,67 @@ function createDefinition(settings) {
   }
 }
 
+/** Self-update tool: check the GitHub manifest or install a newer branch tarball. */
+function createUpdateTool(updateManager, settings) {
+  return {
+    name: 'trainer_factory_update',
+    description:
+      'Check for or install a dsh-trainer-factory plugin update from GitHub ('
+      + settings.updateRepo + '@' + settings.updateBranch + '). mode=check compares the installed '
+      + 'package.json version with the remote manifest and downloads nothing else; mode=install '
+      + 'downloads the branch tarball, validates the DSH bundle manifest, backs up every overwritten '
+      + 'file under the update backup directory and overlays the plugin tree (node_modules and .git '
+      + 'untouched). A successful install takes effect after DSH restarts. force reinstalls the same '
+      + 'version.',
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        mode: {
+          type: 'string',
+          enum: ['check', 'install'],
+          default: 'check',
+          description: 'check = compare versions only; install = download and apply the remote branch.',
+        },
+        force: {
+          type: 'boolean',
+          default: false,
+          description: 'With mode=install, reinstall even when the downloaded version is not newer.',
+        },
+      },
+    },
+    output: {
+      schema: { type: 'object', additionalProperties: true },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
+    },
+    async execute(args) {
+      return updateManager.run(args)
+    },
+  }
+}
+
 export const inject = ['tools']
 
 /**
- * Register the trainer_factory tool and the read-only panel state route for the
- * lifetime of this plugin row. The route needs the optional `webServer` service;
- * without it the tool still works and only the panel loses its data source.
+ * Register the trainer_factory + trainer_factory_update tools and the panel routes
+ * for the lifetime of this plugin row. The routes need the optional `webServer`
+ * service; without it the tools still work and only the panel loses its data source.
  * @param ctx - Cordis context; `tools` is injected, `webServer` is optional.
- * @param config - Optional engine settings (workspaceDir, engineDir, python, powershell, cscPath, timeoutMs).
+ * @param config - Optional engine/update settings (workspaceDir, engineDir, python, powershell, cscPath,
+ *   timeoutMs, updateRepo, updateBranch, autoCheckUpdates, updateBackupDir).
  */
 export function apply(ctx, config) {
   const settings = normalizeSettings(config)
+  const updateManager = createUpdateManager(settings)
   const tools = ctx ? ctx.tools : undefined
   if (!tools || typeof tools.register !== 'function') {
     throw new Error('trainer-factory: the tools service is unavailable')
   }
-  const disposers = [tools.register(createDefinition(settings))]
-  const disposeRoute = registerStateRoute(ctx, settings)
+  const disposers = [
+    tools.register(createDefinition(settings)),
+    tools.register(createUpdateTool(updateManager, settings)),
+  ]
+  const disposeRoute = registerStateRoute(ctx, settings, updateManager)
   if (disposeRoute) disposers.push(disposeRoute)
   const disposeAll = () => {
     for (const dispose of disposers.splice(0)) {
@@ -3193,6 +3423,14 @@ export function apply(ctx, config) {
       } catch {
         /* an already-released registration cannot fail the teardown */
       }
+    }
+  }
+  if (settings.autoCheckUpdates) {
+    try {
+      const check = updateManager.check()
+      if (check && typeof check.catch === 'function') check.catch(() => {})
+    } catch {
+      /* an online check is best effort and never blocks plugin startup */
     }
   }
   if (ctx && typeof ctx.effect === 'function') {

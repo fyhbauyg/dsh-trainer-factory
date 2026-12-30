@@ -12,14 +12,15 @@
  * `ctx.slots` so unmounting removes them.
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-trainer-factory',
+  id: 'dsh-trainer-factory',
   factory(require) {
     var React = require('react')
     var h = React.createElement
 
     var NS = 'trainerFactory'
-    var PKG_NAME = '@local/dsh-trainer-factory'
+    var PKG_NAME = 'dsh-trainer-factory'
     var STATE_ROUTE = '/trainer-factory-state'
+    var UPDATE_ROUTE = '/trainer-factory-update'
     var PANEL_ID = 'trainer-factory-panel'
     var inject = ['slots', 'locale']
 
@@ -52,6 +53,18 @@ window.__ModuleLoader__.load({
         'panel.skipped': 'skipped',
         'panel.report': 'Report',
         'panel.footer': 'Read-only view. Generate or re-run the check with the trainer_factory tool.',
+        'panel.update': 'Plugin update',
+        'panel.version': 'Version',
+        'panel.updateIdle': 'Not checked yet',
+        'panel.updateError': 'Update check failed:',
+        'panel.updateAvailable': 'Update available:',
+        'panel.updateDone': 'Installed — restart DSH to load:',
+        'panel.updateLocalNewer': 'Local build is newer than the remote one:',
+        'panel.updateUpToDate': 'Up to date',
+        'panel.updateCheck': 'Check for updates',
+        'panel.updateInstall': 'Update now',
+        'panel.updateWorking': 'Working…',
+        'panel.updateFailed': 'Update failed:',
       },
       zh: {
         'panel.title': '训练器工厂',
@@ -81,6 +94,18 @@ window.__ModuleLoader__.load({
         'panel.skipped': '跳过',
         'panel.report': '报告',
         'panel.footer': '只读视图。生成或重跑自检请调用 trainer_factory 工具。',
+        'panel.update': '插件更新',
+        'panel.version': '版本',
+        'panel.updateIdle': '尚未检查',
+        'panel.updateError': '检查更新失败：',
+        'panel.updateAvailable': '有新版本：',
+        'panel.updateDone': '已安装，重启 DSH 后生效：',
+        'panel.updateLocalNewer': '本地版本领先远端：',
+        'panel.updateUpToDate': '已是最新',
+        'panel.updateCheck': '检查更新',
+        'panel.updateInstall': '在线更新',
+        'panel.updateWorking': '处理中…',
+        'panel.updateFailed': '更新失败：',
       },
     }
 
@@ -103,6 +128,15 @@ window.__ModuleLoader__.load({
       return String(template).replace(/\{(\w+)\}/g, function (whole, key) {
         return Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : whole
       })
+    }
+
+    function describeUpdate(update, t) {
+      if (!update || update.status === 'idle') return t('panel.updateIdle')
+      if (update.status === 'error') return t('panel.updateError') + ' ' + (update.error || '')
+      if (update.status === 'available') return t('panel.updateAvailable') + ' v' + (update.latestVersion || '?')
+      if (update.status === 'updated') return t('panel.updateDone') + ' v' + (update.latestVersion || '?')
+      if (update.status === 'local-newer') return t('panel.updateLocalNewer') + ' v' + (update.latestVersion || '?')
+      return t('panel.updateUpToDate')
     }
 
     /* ── component-local styles (theme tokens; every value has a fallback) ─ */
@@ -137,6 +171,7 @@ window.__ModuleLoader__.load({
       '.tf-verdict{font-weight:600;}',
       '.tf-error{margin:0;font-size:12px;color:inherit;opacity:.9;}',
       '.tf-foot{margin:0;font-size:11px;opacity:.6;}',
+      '.tf-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;}',
     ].join('')
 
     /* ── presentational pieces ──────────────────────────────────────────── */
@@ -238,6 +273,9 @@ window.__ModuleLoader__.load({
       var setView = state[1]
       var mounted = React.useRef(true)
       var activeRef = React.useRef(null)
+      var updateState = React.useState({ busy: false, message: '' })
+      var updateView = updateState[0]
+      var setUpdate = updateState[1]
 
       var load = React.useCallback(function (signal) {
         setView({ status: 'loading' })
@@ -302,6 +340,45 @@ window.__ModuleLoader__.load({
         }
       }, [load])
 
+      var runUpdate = React.useCallback(function (mode) {
+        if (typeof fetch !== 'function') {
+          setUpdate({ busy: false, message: t('panel.updateFailed') + ' fetch unavailable' })
+          return
+        }
+        setUpdate({ busy: true, message: '' })
+        fetch(UPDATE_ROUTE, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'application/json' },
+          body: JSON.stringify({ mode: mode }),
+        })
+          .then(function (response) {
+            return response.json().then(function (payload) {
+              return { ok: response.ok, payload: payload }
+            })
+          })
+          .then(function (result) {
+            if (!mounted.current) return
+            var payload = result.payload || {}
+            if (!result.ok || payload.status !== 'ok') {
+              var detail = payload.errors && payload.errors[0] ? payload.errors[0].message : 'HTTP error'
+              setUpdate({ busy: false, message: t('panel.updateFailed') + ' ' + detail })
+            } else if (payload.updated === true) {
+              setUpdate({ busy: false, message: t('panel.updateDone') + ' v' + (payload.toVersion || payload.latestVersion || '?') })
+            } else if (payload.updateAvailable === true) {
+              setUpdate({ busy: false, message: t('panel.updateAvailable') + ' v' + (payload.latestVersion || '?') })
+            } else if (payload.localNewer === true) {
+              setUpdate({ busy: false, message: t('panel.updateLocalNewer') + ' v' + (payload.latestVersion || '?') })
+            } else {
+              setUpdate({ busy: false, message: t('panel.updateUpToDate') })
+            }
+            load()
+          })
+          .catch(function (error) {
+            if (!mounted.current) return
+            setUpdate({ busy: false, message: t('panel.updateFailed') + ' ' + String((error && error.message) || error) })
+          })
+      }, [load, t])
+
       var data = view.status === 'ok' ? view.data : null
 
       return h('div', { className: 'tf-panel' },
@@ -337,6 +414,30 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'tf-row tf-mono' },
             h('span', { className: 'tf-path' }, t('panel.engine') + ': ' + data.engineDir),
             h('span', { className: 'tf-meta' }, data.enginePresent ? '' : t('panel.engineMissing')),
+          )
+          : null,
+
+        data
+          ? h(Card, { title: t('panel.update') },
+            h('div', { className: 'tf-row tf-mono' },
+              h('span', { className: 'tf-path' }, t('panel.version') + ': ' + (data.version || '—')),
+              h('span', { className: 'tf-meta' }, describeUpdate(data.update, t)),
+            ),
+            h('div', { className: 'tf-actions' },
+              h('button', {
+                type: 'button',
+                className: 'tf-btn',
+                disabled: updateView.busy,
+                onClick: function () { runUpdate('check') },
+              }, updateView.busy ? t('panel.updateWorking') : t('panel.updateCheck')),
+              h('button', {
+                type: 'button',
+                className: 'tf-btn',
+                disabled: updateView.busy,
+                onClick: function () { runUpdate('install') },
+              }, t('panel.updateInstall')),
+            ),
+            updateView.message ? h('p', { className: 'tf-note' }, updateView.message) : null,
           )
           : null,
 
@@ -413,6 +514,7 @@ window.__ModuleLoader__.load({
         DICT: DICT,
         formatBytes: formatBytes,
         fill: fill,
+        describeUpdate: describeUpdate,
       }
     }
 

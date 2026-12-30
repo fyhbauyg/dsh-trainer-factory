@@ -5,6 +5,7 @@
  */
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -17,6 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const WORKSPACE = path.resolve(HERE, '..', '..', '..')
 export const RUNTIME_TEMPLATE = path.join(
   WORKSPACE, 'trainer-factory', 'generators', 'lua', 'templates', 'runtime.lua')
+const TEMPLATE_REL = path.join('trainer-factory', 'generators', 'lua', 'templates', 'runtime.lua')
 
 /** Lua 单引号字符串字面量（与 ct 版同一语义）。 */
 export function luaString(text) {
@@ -127,11 +129,30 @@ export function specToLuaData(spec) {
   return lines.join('\n')
 }
 
-export function loadTemplate() {
-  return fs.readFileSync(RUNTIME_TEMPLATE, 'utf8')
+/** Candidate runtime.lua paths in order: caller-provided engineDir, DSH_HOME, ~/.dsh, legacy workspace. */
+function templateCandidates(explicitPath) {
+  const list = []
+  if (typeof explicitPath === 'string' && explicitPath !== '') list.push(explicitPath)
+  const dshHome = process.env.DSH_HOME
+  if (typeof dshHome === 'string' && dshHome.trim() !== '') list.push(path.join(dshHome.trim(), TEMPLATE_REL))
+  list.push(path.join(os.homedir(), '.dsh', TEMPLATE_REL))
+  list.push(RUNTIME_TEMPLATE)
+  return list
+}
+
+export function loadTemplate(explicitPath) {
+  const candidates = templateCandidates(explicitPath)
+  for (const candidate of candidates) {
+    try {
+      return fs.readFileSync(candidate, 'utf8')
+    } catch (error) {
+      if (!error || error.code !== 'ENOENT') throw error
+    }
+  }
+  throw new Error(`runtime template not found (tried: ${candidates.join('; ')})`)
 }
 
 /** 归一化 spec → 完整单文件 .lua 文本。 */
-export function generateLua(spec) {
-  return specToLuaData(spec) + loadTemplate()
+export function generateLua(spec, options = {}) {
+  return specToLuaData(spec) + loadTemplate(options.templatePath)
 }

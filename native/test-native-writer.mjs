@@ -21,6 +21,7 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +29,9 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
 const WS_ROOT = path.resolve(PLUGIN_ROOT, '..');
-const MOCK = path.join(WS_ROOT, 'trainer-factory', 'build', 'out', 'MockGame.exe');
+const ENGINE = process.env.TF_ENGINE_DIR
+  || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'trainer-factory');
+const MOCK = path.join(ENGINE, 'build', 'out', 'MockGame.exe');
 
 const require = createRequire(import.meta.url);
 const { pathToFileURL } = require('node:url');
@@ -139,7 +142,7 @@ function launchMock(statePath, extra) {
 // 状态文件带 run-id：上一轮异常中断残留的 mock 仍会写**旧**文件，
 // 固定文件名会让本轮读到别人的 pid（表现为「目标进程在捕获写入前退出」）。
 const RUN_ID = `${process.pid}-${Date.now().toString(36)}`;
-const OUT_DIR = path.join(PLUGIN_ROOT, '..', 'trainer-factory', 'build', 'out');
+const OUT_DIR = path.join(ENGINE, 'build', 'out');
 const statePath = path.join(OUT_DIR, `native-writer-test-${RUN_ID}.json`);
 
 let writer;

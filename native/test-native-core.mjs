@@ -15,6 +15,7 @@
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -25,8 +26,10 @@ import * as pointermap from './pointermap.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
-const MOCK = path.join(REPO, 'trainer-factory', 'build', 'out', 'MockGame.exe');
-const OUT_DIR = path.join(REPO, 'trainer-factory', 'build', 'out');
+const ENGINE = process.env.TF_ENGINE_DIR
+  || path.join(process.env.DSH_HOME || path.join(os.homedir(), '.dsh'), 'trainer-factory');
+const MOCK = path.join(ENGINE, 'build', 'out', 'MockGame.exe');
+const OUT_DIR = path.join(ENGINE, 'build', 'out');
 
 let passed = 0;
 let failed = 0;
